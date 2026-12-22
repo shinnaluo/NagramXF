@@ -5881,6 +5881,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         return photoImage;
     }
 
+    protected Drawable getStickerPreviewDrawable() {
+        return getResources().getDrawable(R.drawable.sticker);
+    }
+
     public ImageReceiver getPhotoImage(int index) {
         if (currentMessageObject != null && currentMessageObject.type == MessageObject.TYPE_POLL) {
             if (index == PollAttachedMediaPack.INDEX_DESCRIPTION) {
@@ -9294,7 +9298,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         photoImage.setImage(null, null, thumb, null, messageObject, 0);
                     }
                     if (messageObject.useCustomPhoto) {
-                        photoImage.setImageBitmap(getResources().getDrawable(R.drawable.sticker));
+                        photoImage.setImageBitmap(getStickerPreviewDrawable());
                     }
                     if (!reactionsLayoutInBubble.isSmall) {
                         reactionsLayoutInBubble.measure(maxWidth + dp(36), currentMessageObject.isOutOwner() && (currentMessageObject.isAnimatedEmoji() || currentMessageObject.isAnyKindOfSticker()) ? Gravity.RIGHT : Gravity.LEFT);
