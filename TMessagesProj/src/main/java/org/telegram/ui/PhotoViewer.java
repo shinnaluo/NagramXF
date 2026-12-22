@@ -6136,17 +6136,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
         galleryButton = menuItem.addSwipeBackItem(R.drawable.msg_gallery, null, getString(R.string.SaveToGallery), chooseDownloadQualityLayout.layout).setColors(0xfffafafa, 0xfffafafa);
         galleryButton.setOnClickListener(v -> {
-            if (currentMessageObject != null && currentMessageObject.hasVideoQualities()) {
-                final VideoPlayer.Quality configuredQuality = getConfiguredVideoQuality(currentMessageObject);
-                if (configuredQuality != null) {
-                    saveVideoQuality(currentMessageObject, configuredQuality);
-                    menuItem.toggleSubMenu();
-                    return;
-                }
-                if (chooseDownloadQualityLayout.update(currentMessageObject)) {
-                    galleryButton.openSwipeBack();
-                    return;
-                }
+            if (currentMessageObject != null && currentMessageObject.hasVideoQualities() && chooseDownloadQualityLayout.update(currentMessageObject)) {
+                galleryButton.openSwipeBack();
+                return;
             }
             if (actionBar != null && actionBar.getActionBarMenuOnItemClick() != null) {
                 actionBar.getActionBarMenuOnItemClick().onItemClick(gallery_menu_save);
@@ -8237,26 +8229,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         textSelectionHelper.setInvalidateParent();
 
         animatorPollAttachButtonsVisibility.setValue(false, false);
-    }
-
-    /**
-     * 按「默认 HLS 视频画质」设置解析保存视频时使用的画质。
-     *
-     * @return 设置为自动时返回 {@code null}，此时交给画质选择菜单由用户决定
-     */
-    private VideoPlayer.Quality getConfiguredVideoQuality(MessageObject messageObject) {
-        if (messageObject == null || messageObject.messageOwner == null || messageObject.messageOwner.media == null) {
-            return null;
-        }
-        if (NaConfig.INSTANCE.getDefaultHlsVideoQuality().Int() == 0) {
-            return null;
-        }
-        final ArrayList<VideoPlayer.Quality> qualities = VideoPlayer.getQualities(currentAccount, messageObject.messageOwner.media.document, messageObject.messageOwner.media.alt_documents, 0, false);
-        if (qualities == null || qualities.isEmpty()) {
-            return null;
-        }
-        final VideoPlayer.Quality quality = VideoPlayer.getDefaultSavedQuality(qualities);
-        return quality != null && quality.getDownloadDocument() != null ? quality : null;
     }
 
     /** 把指定画质的视频保存到相册。 */
