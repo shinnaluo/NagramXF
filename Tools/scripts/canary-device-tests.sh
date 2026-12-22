@@ -7,6 +7,7 @@ out="$RUNNER_TEMP/nagram-device-tests"
 mkdir -p "$out"
 trap 'echo "Failed at line $LINENO" >>"$out/build.txt"' ERR
 echo "$GITHUB_SHA" >"$out/build.txt"
+df -h "$RUNNER_TEMP" >>"$out/build.txt"
 export ANDROID_AVD_HOME="$out/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 export PATH="$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
@@ -22,14 +23,26 @@ sdkmanager 'emulator' "$image"
 avdmanager create avd -n NagramXF_Test34 -k "$image" -d pixel_5 <<<no
 serial=emulator-5556
 adb start-server
-if adb devices | grep -q '^emulator-'; then exit 1; fi
-accel=auto
-if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then accel=off; fi
-echo "Emulator acceleration: $accel" >>"$out/build.txt"
-emulator -avd NagramXF_Test34 -port 5556 -no-window -no-audio -no-snapshot -no-boot-anim \
-    -gpu swiftshader_indirect -camera-back none -cores 2 -memory 2048 -accel "$accel" >"$out/boot.log" 2>&1 &
+if adb devices | grep -q '^emulator-'; then echo 'Runner already has an emulator' >>"$out/build.txt"; exit 1; fi
+df -h "$RUNNER_TEMP" >>"$out/build.txt"
+stat -c '%n %U:%G %a' /dev/kvm >>"$out/build.txt"
+emu=("$ANDROID_HOME/emulator/emulator")
+if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+    # Scope KVM access to this runner's emulator process without changing the device or user permissions.
+    [[ $(stat -c %G /dev/kvm) == kvm ]]
+    emu=(sudo -n -u "$USER" -g kvm -- env "HOME=$HOME" "ANDROID_HOME=$ANDROID_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" "PATH=$PATH" "${emu[@]}")
+fi
+"${emu[@]}" -accel-check >>"$out/build.txt" 2>&1
+"${emu[@]}" -avd NagramXF_Test34 -port 5556 -no-window -no-audio -no-snapshot -no-boot-anim \
+    -gpu swiftshader -camera-back none -cores 2 -memory 2048 -accel on >"$out/boot.log" 2>&1 &
 pid=$!
-trap 'kill "$pid" 2>/dev/null || true' EXIT
+cleanup() {
+    if [[ $? != 0 ]]; then
+        grep -iE 'error|fatal|panic|warning|disk space|accel' "$out/boot.log" | tail -40 >>"$out/build.txt" || true
+    fi
+    kill "$pid" 2>/dev/null || true
+}
+trap cleanup EXIT
 for ((i=0; i<180; i++)); do
     if ! kill -0 "$pid" 2>/dev/null; then tail -60 "$out/boot.log"; exit 1; fi
     if [[ $(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true) == 1 ]]; then break; fi
@@ -38,8 +51,8 @@ done
 [[ $i -lt 180 ]] || { tail -60 "$out/boot.log"; exit 1; }
 [[ $(adb -s "$serial" emu avd name | tr -d '\r' | sed -n '1p') == NagramXF_Test34 ]]
 adb -s "$serial" shell getprop ro.build.fingerprint | tee -a "$out/build.txt"
-adb -s "$serial" install "${apk[0]}"
-adb -s "$serial" install -t "${tests[0]}"
+adb -s "$serial" install "${apk[0]}" 2>&1 | tee -a "$out/build.txt"
+adb -s "$serial" install -t "${tests[0]}" 2>&1 | tee -a "$out/build.txt"
 runner=$(adb -s "$serial" shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\/androidx.test.runner.AndroidJUnitRunner\) (target=fork.risin42.nagramx)$/\1/p')
 [[ -n "$runner" ]]
 adb -s "$serial" shell am instrument -w -r -e freshAvd true "$runner" | tee "$out/results.txt"

@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.Intent;
+import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.ColorDrawable;
@@ -16,6 +17,7 @@ import android.os.Bundle;
 import android.view.View;
 import android.widget.FrameLayout;
 
+import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 
@@ -25,6 +27,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
@@ -39,6 +42,7 @@ import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.EmojiView;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.MenuToItemOptions;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
@@ -50,6 +54,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
@@ -259,6 +264,190 @@ public class CanaryRegressionTest {
         FutureTask<T> task = new FutureTask<>(action);
         MessagesStorage.getInstance(0).getStorageQueue().postRunnable(task);
         return task.get(20, TimeUnit.SECONDS);
+    }
+
+    @Test
+    public void viewerReleasesOrientationOnInlineDismissAndReusesTheCurrentPolicy() throws Exception {
+        onUi(() -> {
+            PhotoViewer viewer = new PhotoViewer();
+            viewer.setParentActivity(activity);
+            Method dismiss = PhotoViewer.class.getDeclaredMethod("dismissInternal");
+            dismiss.setAccessible(true);
+            View fullscreen = ((View[]) field(PhotoViewer.class, "fullscreenButton").get(viewer))[0];
+            int before = activity.getRequestedOrientation();
+            try {
+                for (int policy : new int[]{ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_SENSOR}) {
+                    activity.setRequestedOrientation(policy);
+                    assertTrue(fullscreen.performClick());
+                    int active = activity.getRequestedOrientation();
+                    assertTrue(active == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE || active == ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE);
+                    dismiss.invoke(viewer);
+                    assertEquals(policy, activity.getRequestedOrientation());
+                }
+            } finally {
+                activity.setRequestedOrientation(before);
+            }
+            return null;
+        });
+    }
+
+    @Test
+    public void stickerKeyboardBuildsOneGridPerShowAndRefreshesAfterThaw() throws Exception {
+        onUi(() -> {
+            MediaDataController media = MediaDataController.getInstance(0);
+            ArrayList<TLRPC.TL_messages_stickerSet> packs = media.getStickerSets(MediaDataController.TYPE_IMAGE);
+            int start = packs.size();
+            EmojiView keyboard = null;
+            try {
+                for (int i = 0; i < 100; i++) {
+                    TLRPC.TL_messages_stickerSet pack = new TLRPC.TL_messages_stickerSet();
+                    pack.set = new TLRPC.TL_stickerSet();
+                    pack.set.id = 700000 + i;
+                    pack.set.title = pack.set.short_name = "fixture" + i;
+                    for (int j = 0; j < 100; j++) {
+                        TLRPC.TL_document doc = new TLRPC.TL_document();
+                        doc.id = pack.set.id * 1000 + j;
+                        doc.mime_type = "image/webp";
+                        doc.attributes.add(new TLRPC.TL_documentAttributeSticker());
+                        pack.documents.add(doc);
+                    }
+                    packs.add(pack);
+                }
+                keyboard = new EmojiView(null, true, true, true, activity, true, null, null, false, null, false);
+                keyboard.setDelegate(new EmojiView.EmojiViewDelegate() {});
+                keyboard.setVisibility(View.GONE);
+                RecyclerView.Adapter<?> adapter = keyboard.getListViewForType(EmojiView.Type.STICKERS).getAdapter();
+                int[] changes = {0};
+                adapter.registerAdapterDataObserver(new RecyclerView.AdapterDataObserver() {
+                    @Override public void onChanged() { changes[0]++; }
+                });
+                keyboard.setVisibility(View.VISIBLE);
+                assertTrue(adapter.getItemCount() >= 10000);
+                assertEquals(1, changes[0]);
+                keyboard.setVisibility(View.GONE);
+                keyboard.freeze(true);
+                keyboard.setVisibility(View.VISIBLE);
+                int frozenChanges = changes[0];
+                keyboard.freeze(false);
+                assertEquals(frozenChanges + 1, changes[0]);
+                assertTrue(keyboard.getListViewForType(EmojiView.Type.EMOJIS).getAdapter().getItemCount() > 0);
+            } finally {
+                if (keyboard != null) keyboard.onDestroy();
+                packs.subList(start, packs.size()).clear();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    public void typingSurvivesTwoTopicsAndUncachedPeers() throws Exception {
+        MessagesController controller = MessagesController.getInstance(0);
+        long dialog = -900031;
+        ConcurrentHashMap<Integer, ArrayList<MessagesController.PrintingUser>> threads = new ConcurrentHashMap<>();
+        for (int topic : new int[]{0, 17}) {
+            MessagesController.PrintingUser entry = new MessagesController.PrintingUser();
+            entry.userId = topic == 0 ? 900032 : -900033;
+            entry.lastTime = System.currentTimeMillis();
+            entry.action = topic == 0 ? new TLRPC.TL_sendMessageTypingAction() : new TLRPC.TL_sendMessageRecordAudioAction();
+            threads.put(topic, new ArrayList<>(Collections.singletonList(entry)));
+        }
+        Method refresh = MessagesController.class.getDeclaredMethod("updatePrintingStrings");
+        refresh.setAccessible(true);
+        try {
+            controller.printingUsers.put(dialog, threads);
+            refresh.invoke(controller);
+            onUi(() -> {
+                for (int topic : new int[]{0, 17}) {
+                    CharSequence status = controller.getPrintingString(dialog, topic, false);
+                    assertNotNull(status);
+                    assertTrue(status.length() > 0);
+                    assertEquals(Integer.valueOf(topic == 0 ? 0 : 1), controller.getPrintingStringType(dialog, topic));
+                }
+                return null;
+            });
+        } finally {
+            controller.printingUsers.remove(dialog);
+            refresh.invoke(controller);
+        }
+    }
+
+    @Test
+    public void editOwnTagRequiresAnEligibleMemberAndGroup() throws Exception {
+        onUi(() -> {
+            ProfileActivity profile = new ProfileActivity(new Bundle());
+            Method eligible = ProfileActivity.class.getDeclaredMethod("canEditOwnTag", TLRPC.Chat.class);
+            eligible.setAccessible(true);
+            TLRPC.Chat chat = new TLRPC.TL_channel();
+            chat.megagroup = true;
+            assertTrue((boolean) eligible.invoke(profile, chat));
+            chat.left = true;
+            assertFalse((boolean) eligible.invoke(profile, chat));
+            chat.left = false;
+            chat.megagroup = false;
+            assertFalse((boolean) eligible.invoke(profile, chat));
+            return null;
+        });
+    }
+
+    private static MessageObject topicMessage(int messageId, int topicId) {
+        TLRPC.TL_message message = new TLRPC.TL_message();
+        message.id = messageId;
+        message.message = "message " + messageId;
+        message.peer_id = message.from_id = peer(900041);
+        message.unread = true;
+        message.reply_to = new TLRPC.TL_messageReplyHeader();
+        message.reply_to.forum_topic = true;
+        message.reply_to.reply_to_top_id = topicId;
+        return new MessageObject(0, message, false, false);
+    }
+
+    @Test
+    public void combinedForumListIsolatesReadsDuringTopicSwitches() throws Exception {
+        onUi(() -> {
+            ChatActivity chat = new ChatActivity(new Bundle());
+            chat.currentUser = new TLRPC.TL_user();
+            chat.currentUser.bot_forum_view = true;
+            chat.currentUser.id = 900041;
+            field(ChatActivity.class, "dialog_id").setLong(chat, 900041);
+            Method receive = ChatActivity.class.getDeclaredMethod("didReceivedNotification2", int.class, int.class, Object[].class);
+            receive.setAccessible(true);
+            MessageObject first = topicMessage(91, 11);
+            MessageObject other = topicMessage(92, 12);
+            chat.messages.add(other);
+            chat.messages.add(first);
+            receive.invoke(chat, NotificationCenter.threadMessagesRead, 0, new Object[]{900041L, 11, 150, 0});
+            assertFalse(first.isUnread());
+            assertTrue(other.isUnread());
+            assertEquals(0, field(ChatActivity.class, "threadMaxInboxReadId").getInt(chat));
+            field(ChatActivity.class, "threadMessageId").setLong(chat, 13);
+            field(ChatActivity.class, "clearOnLoad").setBoolean(chat, true);
+            receive.invoke(chat, NotificationCenter.threadMessagesRead, 0, new Object[]{900041L, 13, 160, 0});
+            assertTrue(other.isUnread());
+            assertEquals(160, field(ChatActivity.class, "threadMaxInboxReadId").getInt(chat));
+            return null;
+        });
+    }
+
+    @Test
+    public void multiSelectSnapshotIncludesBothHistoryBuckets() throws Exception {
+        onUi(() -> {
+            ChatActivity chat = new ChatActivity(new Bundle());
+            ArrayList<MessageObject> expected = new ArrayList<>();
+            for (int bucket : new int[]{1, 0}) {
+                for (int id : new int[]{41, 44, 47}) {
+                    MessageObject item = topicMessage(id, 11);
+                    chat.selectedMessagesIds[bucket].put(id, item);
+                    expected.add(item);
+                }
+            }
+            Method snapshot = ChatActivity.class.getDeclaredMethod("getSelectedMessages1");
+            snapshot.setAccessible(true);
+            Object selected = snapshot.invoke(chat);
+            chat.selectedMessagesIds[0].clear();
+            chat.selectedMessagesIds[1].clear();
+            assertEquals(expected, selected);
+            return null;
+        });
     }
 
     private static TL_update.TL_updateReadHistoryInbox read(long did, int topic, int max) {
