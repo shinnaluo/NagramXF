@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.TMessages.Start.Duet">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_nxf_duet</item>
+    </style>
+    <style name="Theme.TMessages.Start.Fold">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_nxf_fold</item>
+    </style>
+    <style name="Theme.TMessages.Start.Loop">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_nxf_loop</item>
+    </style>
+    <style name="Theme.TMessages.Start.Swallow">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_nxf_swallow</item>
+    </style>
+    <style name="Theme.TMessages.Start.Courier">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_nxf_courier</item>
+    </style>
+    <style name="Theme.TMessages.Start.Type">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_nxf_type</item>
+    </style>
+    <style name="Theme.TMessages.Start.Telegram">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/ic_launcher_dr</item>
+    </style>
+    <style name="Theme.TMessages.Start.Vintage">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_6_launcher</item>
+    </style>
+    <style name="Theme.TMessages.Start.Aqua">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_4_launcher</item>
+    </style>
+    <style name="Theme.TMessages.Start.Premium">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_3_launcher</item>
+    </style>
+    <style name="Theme.TMessages.Start.Turbo">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_5_launcher</item>
+    </style>
+    <style name="Theme.TMessages.Start.Nox">
+        <item name="android:windowSplashScreenAnimatedIcon">@mipmap/icon_2_launcher</item>
+    </style>
+</resources>

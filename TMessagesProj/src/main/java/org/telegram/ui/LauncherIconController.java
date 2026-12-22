@@ -1,11 +1,14 @@
 package org.telegram.ui;
 
+import android.app.Activity;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.os.Build;
 
 import org.telegram.messenger.ApplicationLoader;
 import org.telegram.messenger.BuildConfig;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 
 public class LauncherIconController {
@@ -13,6 +16,8 @@ public class LauncherIconController {
     private static final String[] RETIRED_ALIASES = {
             "DefaultIcon", "GoogleIcon", "ColorfulIcon", "DarkGreenIcon", "NeonIcon", "NielloIcon", "BlueIcon", "BlurBlueIcon", "ImprintIcon"
     };
+
+    private static LauncherIcon pendingSplashIcon;
 
     public static void tryFixLauncherIconIfNeeded() {
         LauncherIcon active = null;
@@ -24,6 +29,9 @@ public class LauncherIconController {
         }
         if (active == null || (!BuildConfig.CANARY && active == LauncherIcon.DUET)) {
             setIcon(LauncherIcon.BRAND);
+        } else if (active != LauncherIcon.BRAND && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // An icon selected before the splash theme was available also needs synchronization.
+            pendingSplashIcon = active;
         }
         // Restore a visible launcher before retiring the previous entry.
         Context ctx = ApplicationLoader.applicationContext;
@@ -54,6 +62,20 @@ public class LauncherIconController {
                 pm.setComponentEnabledSetting(i.getComponentName(ctx), PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
             }
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            pendingSplashIcon = icon;
+            applyPendingSplashTheme(LaunchActivity.instance);
+        }
+    }
+
+    static void applyPendingSplashTheme(Activity activity) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || pendingSplashIcon == null || activity == null || activity.isDestroyed()) return;
+        try {
+            activity.getSplashScreen().setSplashScreenTheme(pendingSplashIcon.splashTheme());
+            pendingSplashIcon = null;
+        } catch (RuntimeException e) {
+            FileLog.e(e);
+        }
     }
 
     public enum LauncherIcon {
@@ -81,6 +103,24 @@ public class LauncherIconController {
         public final boolean premium;
 
         private ComponentName componentName;
+
+        int splashTheme() {
+            return switch (this) {
+                case BRAND -> 0; // Restore the manifest theme, including the canary brand artwork.
+                case DUET -> R.style.Theme_TMessages_Start_Duet;
+                case FOLD -> R.style.Theme_TMessages_Start_Fold;
+                case LOOP -> R.style.Theme_TMessages_Start_Loop;
+                case SWALLOW -> R.style.Theme_TMessages_Start_Swallow;
+                case COURIER -> R.style.Theme_TMessages_Start_Courier;
+                case TYPE -> R.style.Theme_TMessages_Start_Type;
+                case TELEGRAM -> R.style.Theme_TMessages_Start_Telegram;
+                case VINTAGE -> R.style.Theme_TMessages_Start_Vintage;
+                case AQUA -> R.style.Theme_TMessages_Start_Aqua;
+                case PREMIUM -> R.style.Theme_TMessages_Start_Premium;
+                case TURBO -> R.style.Theme_TMessages_Start_Turbo;
+                case NOX -> R.style.Theme_TMessages_Start_Nox;
+            };
+        }
 
         public ComponentName getComponentName(Context ctx) {
             if (componentName == null) {
