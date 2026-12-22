@@ -65,9 +65,14 @@ adb -s "$serial" install -t "${tests[0]}" 2>&1 | tee -a "$out/build.txt"
 runner=$(adb -s "$serial" shell pm list instrumentation | tr -d '\r' | tee -a "$out/build.txt" | sed -n 's/^instrumentation:\([^ ]*\/org\.telegram\.ui\.CanaryInstrumentation\) (target=fork\.risin42\.nagramx)$/\1/p')
 [[ -n "$runner" && "$runner" != *$'\n'* ]]
 expected=$(grep -c '^    @Test$' TMessagesProj/src/androidTest/java/org/telegram/ui/CanaryRegressionTest.java)
-if ! timeout 480 adb -s "$serial" shell am instrument -w -r -e freshAvd true "$runner" 2>&1 | tee "$out/results.txt" ||
+result=0
+timeout 300 adb -s "$serial" shell am instrument -w -r -e freshAvd true "$runner" 2>&1 | tr -d '\r' | tee "$out/results.txt" || result=$?
+printf 'instrumentation exit=%d expected=%d\n' "$result" "$expected" >>"$out/build.txt"
+if [[ $result != 0 ]] ||
         ! grep -Fxq "INSTRUMENTATION_RESULT: stream=OK ($expected tests)" "$out/results.txt" ||
         ! grep -Fxq 'INSTRUMENTATION_CODE: -1' "$out/results.txt"; then
+    adb -s "$serial" logcat -d -b main -v brief -s CanaryDevice:I | tail -180 >"$out/events.txt" || true
+    adb -s "$serial" logcat -d -b system -v brief -s ActivityTaskManager:I ActivityManager:I | grep -F 'fork.risin42.nagramx' | tail -30 >>"$out/events.txt" || true
     adb -s "$serial" logcat -d -b crash -v brief | grep -E 'FATAL EXCEPTION|Process: fork\.risin42\.nagramx|[[:alnum:].]+(Error|Exception):|at (org\.telegram|xyz\.nextalone|tw\.nekomimi|androidx\.test)\.' | tail -80 >"$out/crash.txt" || true
     exit 1
 fi

@@ -7,15 +7,23 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
-import android.app.Instrumentation;
-import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
+import android.text.Layout;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.URLSpan;
+import android.view.Choreographer;
+import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.FrameLayout;
 
 import androidx.recyclerview.widget.RecyclerView;
@@ -26,6 +34,7 @@ import org.junit.Test;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ContactsController;
+import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
@@ -36,6 +45,7 @@ import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
+import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_update;
@@ -44,7 +54,10 @@ import org.telegram.ui.ActionBar.ActionBarMenu;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
+import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Cells.ChatActionCell;
+import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.ChatAvatarContainer;
 import org.telegram.ui.Components.EmojiView;
 import org.telegram.ui.Components.ItemOptions;
@@ -55,6 +68,7 @@ import org.telegram.ui.Components.VideoPlayer;
 import org.telegram.ui.Components.VideoTimelinePlayView;
 
 import java.io.File;
+import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -67,17 +81,17 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.function.BooleanSupplier;
 
 import xyz.nextalone.nagram.NaConfig;
 
 public class CanaryRegressionTest {
-    static Instrumentation instrumentation;
+    static CanaryInstrumentation instrumentation;
     private static Activity activity;
 
     @BeforeClass
-    public static void start() {
-        Intent intent = new Intent(instrumentation.getTargetContext(), LaunchActivity.class);
-        activity = instrumentation.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    public static void start() throws Exception {
+        activity = instrumentation.launch();
         assertEquals("Use an empty test device", 0, UserConfig.getActivatedAccountsCount());
     }
 
@@ -163,6 +177,7 @@ public class CanaryRegressionTest {
                 View gap = (View) field(PhotoViewer.class, name).get(viewer);
                 for (int draw = 0; draw < 2; draw++) {
                     int pixel = renderGap(gap);
+                    instrumentation.checkpoint(name + " draw=" + draw + " pixel=" + Integer.toHexString(pixel));
                     assertEquals(name, 0xff181818, ((ColorDrawable) gap.getBackground()).getColor());
                     assertEquals(name, 255, pixel >>> 24);
                     assertTrue(name, (pixel & 0xff) < 50);
@@ -186,6 +201,7 @@ public class CanaryRegressionTest {
                 CountDownLatch opened = new CountDownLatch(1);
                 PopupSwipeBackLayout swipe = onUi(() -> {
                     NaConfig.INSTANCE.getDefaultHlsVideoQuality().setConfigInt(mode);
+                    assertEquals(mode, NaConfig.INSTANCE.getDefaultHlsVideoQuality().Int());
                     MessageObject message = videoMessage(true);
                     assertTrue(message.hasVideoQualities());
                     VideoPlayer.Quality match = VideoPlayer.getDefaultSavedQuality(message.videoQualities);
@@ -205,6 +221,7 @@ public class CanaryRegressionTest {
                 assertTrue("chooser animation, preset " + mode, opened.await(12, TimeUnit.SECONDS));
                 onUi(() -> {
                     assertTrue(swipe.isForegroundOpen());
+                    instrumentation.checkpoint("save preset=" + mode + " chooser open, 5 rows, no implicit save");
                     swipe.closeForeground(false);
                     assertFalse(swipe.isForegroundOpen());
                     return null;
@@ -614,6 +631,288 @@ public class CanaryRegressionTest {
         return update;
     }
 
+    private static MessageObject pinNotice(TLRPC.Chat group, int id) {
+        TLRPC.TL_messageService msg = new TLRPC.TL_messageService();
+        msg.id = id;
+        msg.peer_id = new TLRPC.TL_peerChannel();
+        msg.peer_id.channel_id = group.id;
+        msg.dialog_id = -group.id;
+        msg.from_id = peer(900062);
+        msg.date = ConnectionsManager.getInstance(0).getCurrentTime();
+        msg.action = new TLRPC.TL_messageActionPinMessage();
+        msg.reply_to = new TLRPC.TL_messageReplyHeader();
+        msg.reply_to.reply_to_msg_id = 60;
+        MessageObject notice = new MessageObject(0, msg, false, false);
+        TLRPC.User author = new TLRPC.TL_user();
+        author.id = 900062;
+        author.first_name = "Fixture";
+        notice.generatePinMessageText(author, group);
+        return notice;
+    }
+
+    @Test
+    public void pinNoticeTogglesOnlyWithDeleteRightsAndDoesNotSelectTheOriginal() throws Exception {
+        onUi(() -> {
+            Theme.createChatResources(activity, false);
+            ChatActivity chat = new ChatActivity(new Bundle());
+            TLRPC.Chat group = chat.currentChat = new TLRPC.TL_channel();
+            group.megagroup = true;
+            group.id = 900061;
+            group.admin_rights = new TLRPC.TL_chatAdminRights();
+            field(ChatActivity.class, "dialog_id").setLong(chat, -group.id);
+            ActionBar bar = new ActionBar(activity);
+            field(BaseFragment.class, "actionBar").set(chat, bar);
+            bar.createActionMode();
+            bar.showActionMode(false);
+            assertTrue(bar.isActionModeShowed());
+            chat.selectedMessagesIds[0].put(59, topicMessage(59, 0));
+            ChatActionCell cell = new ChatActionCell(activity);
+            MessageObject notice = pinNotice(group, 61);
+            cell.setMessageObject(notice);
+            Method refresh = ChatActivity.class.getDeclaredMethod("updatePinSelection", ChatActionCell.class);
+            refresh.setAccessible(true);
+            refresh.invoke(chat, cell);
+            assertFalse(cell.createAccessibilityNodeInfo().isCheckable());
+            chat.onItemClickListener.onItemClick(cell, 1, 0f, 0f);
+            assertEquals(1, chat.selectedMessagesIds[0].size());
+            group.admin_rights.delete_messages = true;
+            refresh.invoke(chat, cell);
+            assertTrue(cell.createAccessibilityNodeInfo().isCheckable());
+            chat.onItemClickListener.onItemClick(cell, 1, 0f, 0f);
+            refresh.invoke(chat, cell);
+            assertEquals(2, chat.selectedMessagesIds[0].size());
+            assertEquals(notice, chat.selectedMessagesIds[0].get(61));
+            assertNull(chat.selectedMessagesIds[0].get(60));
+            assertTrue(cell.createAccessibilityNodeInfo().isChecked());
+            assertEquals(1, field(ChatActivity.class, "cantForwardMessagesCount").getInt(chat));
+            assertEquals(0, field(ChatActivity.class, "cantDeleteMessagesCount").getInt(chat));
+            chat.onItemClickListener.onItemClick(cell, 1, 0f, 0f);
+            refresh.invoke(chat, cell);
+            assertFalse(cell.createAccessibilityNodeInfo().isChecked());
+            assertEquals(1, chat.selectedMessagesIds[0].size());
+            group.left = true;
+            refresh.invoke(chat, cell);
+            assertFalse(cell.createAccessibilityNodeInfo().isCheckable());
+            group.left = false;
+            field(ChatActivity.class, "reportTitle").set(chat, "report");
+            refresh.invoke(chat, cell);
+            assertFalse(cell.createAccessibilityNodeInfo().isCheckable());
+            field(ChatActivity.class, "reportTitle").set(chat, null);
+            refresh.invoke(chat, cell);
+            assertTrue(cell.createAccessibilityNodeInfo().isCheckable());
+            cell.setMessageObject(pinNotice(group, 1));
+            assertFalse(cell.createAccessibilityNodeInfo().isCheckable());
+            refresh.invoke(chat, cell);
+            assertFalse(cell.createAccessibilityNodeInfo().isCheckable());
+            MessageObject otherAction = pinNotice(group, 63);
+            otherAction.messageOwner.action = new TLRPC.TL_messageActionChatEditTitle();
+            cell.setMessageObject(otherAction);
+            refresh.invoke(chat, cell);
+            assertFalse(cell.createAccessibilityNodeInfo().isCheckable());
+            return null;
+        });
+    }
+
+    @Test
+    public void longPressOnPinAuthorIsNotAlsoAShortTap() throws Exception {
+        CountDownLatch longPress = new CountDownLatch(1);
+        ArrayList<Long> profiles = new ArrayList<>();
+        ChatActionCell cell = onUi(() -> {
+            Theme.createChatResources(activity, false);
+            TLRPC.Chat group = new TLRPC.TL_channel();
+            group.megagroup = true;
+            group.id = 900061;
+            MessageObject notice = pinNotice(group, 61);
+            SpannableString text = new SpannableString("Fixture pinned a message");
+            text.setSpan(new URLSpan("900062"), 0, 7, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            notice.messageText = text;
+            ChatActionCell row = new ChatActionCell(activity);
+            row.setDelegate(new ChatActionCell.ChatActionCellDelegate() {
+                @Override public boolean didLongPress(ChatActionCell row, float x, float y) {
+                    longPress.countDown();
+                    return true;
+                }
+                @Override public void needOpenUserProfile(long uid) { profiles.add(uid); }
+            });
+            row.setMessageObject(notice);
+            activity.addContentView(row, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return row;
+        });
+        try {
+            awaitStableFrames("pin notice attached", () -> cell.isAttachedToWindow() && cell.getHeight() > 0);
+            onUi(() -> {
+                assertTrue(cell.isAttachedToWindow());
+                assertTrue(touchPinAuthor(cell, MotionEvent.ACTION_DOWN));
+                return null;
+            });
+            assertTrue(longPress.await(5, TimeUnit.SECONDS));
+            onUi(() -> {
+                touchPinAuthor(cell, MotionEvent.ACTION_UP);
+                assertTrue(profiles.isEmpty());
+                assertTrue(touchPinAuthor(cell, MotionEvent.ACTION_DOWN));
+                touchPinAuthor(cell, MotionEvent.ACTION_UP);
+                assertEquals(Collections.singletonList(900062L), profiles);
+                cell.setPinSelection(true, false);
+                assertFalse(touchPinAuthor(cell, MotionEvent.ACTION_DOWN));
+                return null;
+            });
+        } finally {
+            onUi(() -> {
+                if (cell.getParent() instanceof ViewGroup parent) parent.removeView(cell);
+                return null;
+            });
+        }
+    }
+
+    private static boolean touchPinAuthor(ChatActionCell cell, int action) throws Exception {
+        Layout text = (Layout) field(ChatActionCell.class, "textLayout").get(cell);
+        float x = field(ChatActionCell.class, "textXLeft").getInt(cell) + text.getPrimaryHorizontal(3);
+        float y = field(ChatActionCell.class, "textY").getInt(cell) + text.getLineBottom(0) * 0.5f;
+        long now = SystemClock.uptimeMillis();
+        MotionEvent event = MotionEvent.obtain(now, now, action, x, y, 0);
+        try { return cell.onTouchEvent(event); } finally { event.recycle(); }
+    }
+
+    private static void awaitStableFrames(String label, BooleanSupplier ready) throws Exception {
+        CountDownLatch settled = new CountDownLatch(1);
+        long deadline = SystemClock.uptimeMillis() + 10000;
+        onUi(() -> {
+            Choreographer.getInstance().postFrameCallback(new Choreographer.FrameCallback() {
+                int frames;
+                @Override public void doFrame(long time) {
+                    if (SystemClock.uptimeMillis() > deadline) return;
+                    frames = ready.getAsBoolean() ? frames + 1 : 0;
+                    if (frames >= 4) settled.countDown();
+                    else Choreographer.getInstance().postFrameCallback(this);
+                }
+            });
+            return null;
+        });
+        assertTrue(label, settled.await(11, TimeUnit.SECONDS));
+    }
+
+    private static String photoBounds(PhotoViewer viewer, String stage) throws Exception {
+        return onUi(() -> {
+            View frame = viewer.centerImage.getParentView();
+            int w = frame.getWidth(), h = frame.getHeight();
+            RectF image = new RectF(0, 0, viewer.centerImage.getImageWidth(), viewer.centerImage.getImageHeight());
+            ((Matrix) field(PhotoViewer.class, "centerImageTransform").get(viewer)).mapRect(image);
+            String data = stage + " view=" + w + "x" + h + " displayY=" + AndroidUtilities.displaySize.y
+                    + " status=" + AndroidUtilities.statusBarHeight + " nav=" + AndroidUtilities.navigationBarHeight + " image=" + image;
+            instrumentation.checkpoint(data);
+            return image.width() > 0 && image.height() > 0 && image.left >= -1 && image.top >= -1
+                    && image.right <= w + 1 && image.bottom <= h + 1 && Math.abs(image.centerX() - w / 2f) <= 1
+                    && Math.abs(image.centerY() - h / 2f) <= 1 ? "" : data + "\n";
+        });
+    }
+
+    private static void dragImage(PhotoViewer viewer, long down, int action, int offsetDp) throws Exception {
+        View frame = viewer.centerImage.getParentView();
+        Method touch = PhotoViewer.class.getDeclaredMethod("onTouchEvent", MotionEvent.class);
+        touch.setAccessible(true);
+        MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
+                frame.getWidth() / 2f, frame.getHeight() / 2f + AndroidUtilities.dp(offsetDp), 0);
+        try { touch.invoke(viewer, event); } finally { event.recycle(); }
+    }
+
+    @Test
+    public void fullScreenPhotoFitsAfterEachRotationBeforeAndAfterShortDrag() throws Exception {
+        File file = File.createTempFile("viewer-border-", ".png", activity.getCacheDir());
+        Bitmap source = Bitmap.createBitmap(480, 960, Bitmap.Config.ARGB_8888);
+        source.eraseColor(0xffff8800);
+        Canvas canvas = new Canvas(source);
+        canvas.clipRect(10, 10, 470, 950);
+        canvas.drawColor(0xff204482);
+        try (FileOutputStream stream = new FileOutputStream(file)) {
+            assertTrue(source.compress(Bitmap.CompressFormat.PNG, 100, stream));
+        } finally {
+            source.recycle();
+        }
+        LaunchActivity host = (LaunchActivity) activity;
+        int original = host.getRequestedOrientation();
+        PhotoViewer viewer = onUi(() -> {
+            host.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            PhotoViewer result = new PhotoViewer();
+            result.setParentActivity(host);
+            return result;
+        });
+        try {
+            onUi(() -> {
+                MediaController.PhotoEntry photo = new MediaController.PhotoEntry(0, 2, 1L, file.getAbsolutePath(), 0, false, 480, 960, file.length());
+                assertTrue(viewer.openPhotoForSelect(new ArrayList<>(Collections.singletonList(photo)), 0,
+                        PhotoViewer.SELECT_TYPE_NO_SELECT, false, new PhotoViewer.EmptyPhotoViewerProvider(), null));
+                return null;
+            });
+            StringBuilder failures = new StringBuilder();
+            for (int direction : new int[]{ActivityInfo.SCREEN_ORIENTATION_PORTRAIT, ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE, ActivityInfo.SCREEN_ORIENTATION_PORTRAIT}) {
+                boolean landscape = direction == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE;
+                onUi(() -> { host.setRequestedOrientation(direction); return null; });
+                BooleanSupplier stable = () -> {
+                    View frame = viewer.centerImage.getParentView();
+                    return frame != null && frame.isAttachedToWindow() && frame.getHeight() > 0
+                            && (frame.getWidth() > frame.getHeight()) == landscape && viewer.centerImage.hasBitmapImage()
+                            && viewer.centerImage.getImageHeight() > 0 && host.getMainContainerFrameLayout().getVisibility() == View.GONE;
+                };
+                awaitStableFrames("fullscreen image, direction=" + direction, stable);
+                failures.append(photoBounds(viewer, "before drag"));
+                long down = SystemClock.uptimeMillis();
+                onUi(() -> {
+                    dragImage(viewer, down, MotionEvent.ACTION_DOWN, 0);
+                    dragImage(viewer, down, MotionEvent.ACTION_MOVE, 36);
+                    dragImage(viewer, down, MotionEvent.ACTION_MOVE, 48);
+                    return null;
+                });
+                awaitStableFrames("drag reveals main layout", () -> host.getMainContainerFrameLayout().getVisibility() == View.VISIBLE);
+                onUi(() -> { dragImage(viewer, down, MotionEvent.ACTION_UP, 48); return null; });
+                awaitStableFrames("image settles after drag", stable);
+                failures.append(photoBounds(viewer, "after drag"));
+            }
+            assertEquals("", failures.toString());
+        } finally {
+            onUi(() -> {
+                if (viewer.isVisible()) viewer.closePhoto(false, false);
+                host.setRequestedOrientation(original);
+                return null;
+            });
+            Files.deleteIfExists(file.toPath());
+        }
+    }
+
+    @Test
+    public void avatarCircleDistinguishesOnlineFromRecentlyOffline() throws Exception {
+        onUi(() -> {
+            boolean before = NaConfig.INSTANCE.getShowOnlineStatus().Bool();
+            int size = AndroidUtilities.dp(48);
+            Bitmap bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888);
+            try {
+                Theme.createChatResources(activity, false);
+                NaConfig.INSTANCE.getShowOnlineStatus().setConfigBool(true);
+                Theme.ResourcesProvider colors = key -> key == Theme.key_chats_onlineCircle ? 0xff00aa77 : Theme.getColor(key);
+                ChatMessageCell cell = new ChatMessageCell(activity, 0, false, null, colors);
+                TLRPC.User user = new TLRPC.TL_user();
+                user.id = 900064;
+                user.status = new TLRPC.TL_userStatusOnline();
+                field(ChatMessageCell.class, "currentUser").set(cell, user);
+                ImageReceiver receiver = new ImageReceiver(cell);
+                receiver.setImageCoords(0, 0, size, size);
+                receiver.setImageBitmap(new ColorDrawable(0xff202020));
+                int radius = AndroidUtilities.dp(7);
+                int[] seconds = {300, -60, -1200, -2400, -4000, 300};
+                int[] expected = {0xff00aa77, 0xffeaea1e, 0xffea841e, 0xffea1e1e, 0xff202020, 0xff00aa77};
+                for (int i = 0; i < seconds.length; i++) {
+                    user.status.expires = ConnectionsManager.getInstance(0).getCurrentTime() + seconds[i];
+                    bitmap.eraseColor(0);
+                    cell.drawStatusWithImage(new Canvas(bitmap), receiver, radius);
+                    assertEquals("expiry offset " + seconds[i], expected[i], bitmap.getPixel(size - radius, size - radius));
+                }
+            } finally {
+                NaConfig.INSTANCE.getShowOnlineStatus().setConfigBool(before);
+                bitmap.recycle();
+            }
+            return null;
+        });
+    }
+
     @Test
     public void remoteBotReadOnlyClearsTheMatchingTopicAndPushes() throws Exception {
         long did = 900011;
@@ -678,7 +977,7 @@ public class CanaryRegressionTest {
         update.saved_peer_id = peer(peerId);
         update.read_max_id = 200;
         assertTrue(MessagesController.getInstance(0).processUpdateArray(new ArrayList<>(Collections.singletonList(update)), null, null, false, 0));
-        instrumentation.waitForIdleSync();
+        onUi(() -> null);
         storage(() -> {
             SQLiteDatabase db = MessagesStorage.getInstance(0).getDatabase();
             assertEquals(Integer.valueOf(200), db.executeInt("SELECT max_read_id FROM topics WHERE did=-900021 AND topic_id=" + peerId));

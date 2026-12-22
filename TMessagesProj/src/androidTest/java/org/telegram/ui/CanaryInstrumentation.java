@@ -1,8 +1,11 @@
 package org.telegram.ui;
 
 import android.app.Activity;
+import android.app.Application;
 import android.app.Instrumentation;
+import android.content.Intent;
 import android.os.Bundle;
+import android.os.Looper;
 import android.util.Log;
 
 import org.junit.runner.Description;
@@ -13,9 +16,15 @@ import org.junit.runner.notification.Failure;
 import org.junit.runner.notification.RunListener;
 
 import java.util.Comparator;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /** Launch JUnit on the platform instrumentation thread without changing the minified app's runtime. */
 public final class CanaryInstrumentation extends Instrumentation {
+    private final CompletableFuture<LaunchActivity> resumed = new CompletableFuture<>();
+
     @Override
     public void onCreate(Bundle arguments) {
         super.onCreate(arguments);
@@ -23,7 +32,42 @@ public final class CanaryInstrumentation extends Instrumentation {
             finish(Activity.RESULT_CANCELED, status("Fresh test AVD required"));
             return;
         }
+        checkpoint("runner created");
         start();
+    }
+
+    void checkpoint(String text) {
+        Log.i("CanaryDevice", text);
+        sendStatus(2, status(text));
+    }
+
+    @Override
+    public void callApplicationOnCreate(Application app) {
+        checkpoint("application starting");
+        super.callApplicationOnCreate(app);
+        checkpoint("application initialized");
+    }
+
+    @Override
+    public void callActivityOnResume(Activity activity) {
+        super.callActivityOnResume(activity);
+        if (activity instanceof LaunchActivity host && !resumed.isDone()) {
+            host.getWindow().getDecorView().post(() -> resumed.complete(host));
+        }
+    }
+
+    LaunchActivity launch() throws Exception {
+        checkpoint("launch requested");
+        getTargetContext().startActivity(new Intent(getTargetContext(), LaunchActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        LaunchActivity host = resumed.get(60, TimeUnit.SECONDS);
+        checkpoint("launch resumed");
+        return host;
+    }
+
+    private static String stack(Thread thread) {
+        StringBuilder text = new StringBuilder(thread.getName()).append(' ').append(thread.getState());
+        for (StackTraceElement frame : thread.getStackTrace()) text.append("\n  at ").append(frame);
+        return text.toString();
     }
 
     private static Bundle status(String text) {
@@ -40,8 +84,14 @@ public final class CanaryInstrumentation extends Instrumentation {
 
     @Override
     public void onStart() {
+        Thread runner = Thread.currentThread();
+        ScheduledExecutorService diagnostics = Executors.newSingleThreadScheduledExecutor();
         try {
-            waitForIdleSync();
+            checkpoint("runner started");
+            diagnostics.scheduleAtFixedRate(() -> checkpoint(stack(runner) + "\n" + stack(Looper.getMainLooper().getThread())),
+                    40, 60, TimeUnit.SECONDS);
+            // Wait for application startup, not for an animated main queue to become idle.
+            runOnMainSync(() -> checkpoint("main queue ready"));
             CanaryRegressionTest.instrumentation = this;
             JUnitCore core = new JUnitCore();
             core.addListener(new RunListener() {
@@ -64,6 +114,8 @@ public final class CanaryInstrumentation extends Instrumentation {
             finish(ok ? Activity.RESULT_OK : Activity.RESULT_CANCELED, status(summary));
         } catch (Throwable error) {
             finish(Activity.RESULT_CANCELED, status("Runner error: " + Log.getStackTraceString(error)));
+        } finally {
+            diagnostics.shutdownNow();
         }
     }
 }
