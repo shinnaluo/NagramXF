@@ -1176,7 +1176,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private int lastImageId = -1;
 
     private OrientationEventListener orientationEventListener;
-    private int prevOrientation = -10;
+    private int orientationBeforeFullscreen;
     private int fullscreenedByButton;
     private boolean wasRotated;
 
@@ -6346,18 +6346,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 if (parentActivity == null) {
                     return;
                 }
-                wasRotated = false;
-                fullscreenedByButton = 1;
-                if (prevOrientation == -10) {
-                    prevOrientation = parentActivity.getRequestedOrientation();
-                }
                 WindowManager manager = (WindowManager) parentActivity.getSystemService(Activity.WINDOW_SERVICE);
                 int displayRotation = manager.getDefaultDisplay().getRotation();
-                if (displayRotation == Surface.ROTATION_270) {
-                    parentActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE);
-                } else {
-                    parentActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
-                }
+                requestViewerOrientation(displayRotation == Surface.ROTATION_270
+                        ? ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE : ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE);
                 toggleActionBar(false, false);
             });
         }
@@ -9472,7 +9464,25 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 		return insets.right;
 	}
 
+    private void requestViewerOrientation(int orientation) {
+        if (fullscreenedByButton == 0) {
+            orientationBeforeFullscreen = parentActivity.getRequestedOrientation();
+        }
+        wasRotated = false;
+        fullscreenedByButton = orientation == ActivityInfo.SCREEN_ORIENTATION_PORTRAIT ? 2 : 1;
+        parentActivity.setRequestedOrientation(orientation);
+    }
+
+    private void restoreViewerOrientation() {
+        if (fullscreenedByButton != 0 && parentActivity != null) {
+            fullscreenedByButton = 0;
+            wasRotated = false;
+            parentActivity.setRequestedOrientation(orientationBeforeFullscreen);
+        }
+    }
+
     private void dismissInternal() {
+        restoreViewerOrientation();
         if (activityVisibilityController != null) {
             activityVisibilityController.destroy();
             activityVisibilityController = null;
@@ -10151,12 +10161,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (parentActivity == null) {
                 return;
             }
-            wasRotated = false;
-            fullscreenedByButton = 2;
-            if (prevOrientation == -10) {
-                prevOrientation = parentActivity.getRequestedOrientation();
-            }
-            parentActivity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
+            requestViewerOrientation(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         });
     }
 
@@ -10901,17 +10906,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                             if (orientation >= 270 - 30 && orientation <= 270 + 30) {
                                 wasRotated = true;
                             } else if (wasRotated && orientation > 0 && (orientation >= 330 || orientation <= 30)) {
-                                parentActivity.setRequestedOrientation(prevOrientation);
-                                fullscreenedByButton = 0;
-                                wasRotated = false;
+                                restoreViewerOrientation();
                             }
                         } else {
                             if (orientation > 0 && (orientation >= 330 || orientation <= 30)) {
                                 wasRotated = true;
                             } else if (wasRotated && orientation >= 270 - 30 && orientation <= 270 + 30) {
-                                parentActivity.setRequestedOrientation(prevOrientation);
-                                fullscreenedByButton = 0;
-                                wasRotated = false;
+                                restoreViewerOrientation();
                             }
                         }
                     }
@@ -18831,11 +18832,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 //        if (captionEditText.hideActionMode() && !fromEditMode) {
 //            return;
 //        }
-        if (parentActivity != null && fullscreenedByButton != 0) {
-            parentActivity.setRequestedOrientation(prevOrientation);
-            fullscreenedByButton = 0;
-            wasRotated = false;
-        }
+        restoreViewerOrientation();
         if (!doneButtonPressed && !imagesArrLocals.isEmpty() && currentIndex >= 0 && currentIndex < imagesArrLocals.size()) {
             Object entry = imagesArrLocals.get(currentIndex);
             if (entry instanceof MediaController.MediaEditState) {
@@ -19305,6 +19302,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (parentActivity == null || windowView == null) {
             return;
         }
+        restoreViewerOrientation();
         if (pipSession != null) {
             final PipSession session = pipSession;
             pipSession = null;
