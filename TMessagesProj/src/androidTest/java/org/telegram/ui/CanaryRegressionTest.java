@@ -41,6 +41,7 @@ import androidx.recyclerview.widget.RecyclerView;
 import com.radolyn.ayugram.AyuConstants;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.messages.AyuSavePreferences;
+import com.radolyn.ayugram.proprietary.AyuHistoryHook;
 import com.radolyn.ayugram.ui.AyuMessageHistory;
 
 import org.junit.AfterClass;
@@ -59,12 +60,14 @@ import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.NotificationsController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
 import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.tgnet.ConnectionsManager;
+import org.telegram.tgnet.NativeByteBuffer;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_iv;
@@ -91,6 +94,7 @@ import org.telegram.ui.Components.PopupSwipeBackLayout;
 import org.telegram.ui.Components.VideoCompressButton;
 import org.telegram.ui.Components.VideoPlayer;
 import org.telegram.ui.Components.VideoTimelinePlayView;
+import org.telegram.ui.Components.chat.layouts.ChatActivitySideControlsButtonsLayout;
 import org.telegram.ui.Components.glass.GlassTabView;
 import org.telegram.ui.LauncherIconController.LauncherIcon;
 import org.telegram.ui.iv.RichEditor;
@@ -107,6 +111,7 @@ import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Stack;
 import java.util.concurrent.Callable;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
@@ -115,6 +120,7 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
 import tw.nekomimi.nekogram.ui.BottomBuilder;
 import tw.nekomimi.nekogram.ui.cells.AvatarCornersPreviewCell;
@@ -1264,7 +1270,7 @@ public class CanaryRegressionTest {
             Class<?> type = Class.forName(NekoChatSettingsActivity.class.getName() + "$StickerSizeCell");
             var constructor = type.getDeclaredConstructor(NekoChatSettingsActivity.class, Context.class);
             constructor.setAccessible(true);
-            for (float scale : new float[]{1f, 0.8f}) {
+            for (float scale : new float[]{1f, 0.8f, 1.25f}) {
                 Configuration config = new Configuration(activity.getResources().getConfiguration());
                 config.fontScale = scale;
                 Context context = activity.createConfigurationContext(config);
@@ -1272,7 +1278,10 @@ public class CanaryRegressionTest {
                 float[] reference = sliderTextSizes((ViewGroup) avatar.getChildAt(0), 2);
                 float[] sticker = sliderTextSizes((ViewGroup) constructor.newInstance(chat, context), 1);
                 instrumentation.checkpoint("slider scale=" + scale + " appearance=" + Arrays.toString(reference) + " chat=" + Arrays.toString(sticker));
-                for (int i = 0; i < reference.length; i++) assertEquals(reference[i], sticker[i], 0.5f);
+                for (int i = 0; i < reference.length; i++) {
+                    if (scale <= 1f) assertEquals(reference[i], sticker[i], 0.5f);
+                    else assertTrue("preserve enlarged text", sticker[i] > reference[i]);
+                }
             }
             return null;
         });
@@ -1379,6 +1388,12 @@ public class CanaryRegressionTest {
                     + " stableAfterRedraw=" + Arrays.equals(settled, forced));
             assertFalse("control must distinguish 1 from 7", Arrays.equals(initial, forced));
             assertTrue("settled counter differs after explicit invalidation", Arrays.equals(settled, forced));
+            int baseline = onUi(() -> {
+                tab.setCounter("1", false, false);
+                return draws[0];
+            });
+            awaitStableFrames("non-animated counter update", () -> draws[0] > baseline);
+            assertTrue("immediate counter should restore 1", Arrays.equals(initial, tabPixels(tab)));
         } finally {
             onUi(() -> { AndroidUtilities.removeFromParent(tab); return null; });
         }
@@ -1404,6 +1419,7 @@ public class CanaryRegressionTest {
                 ImageReceiver control = new ImageReceiver(sticker);
                 control.setImageBitmap(opaque);
                 int[] sampleCorners = new int[3], controlCorners = new int[3];
+                int[] bottom = new int[3];
                 for (int shape : new int[]{0, 1, 2}) {
                     assertTrue(options.getChildAt(shape).performClick());
                     assertEquals(shape, NaConfig.INSTANCE.getStickerShape().Int());
@@ -1417,16 +1433,22 @@ public class CanaryRegressionTest {
                             assertTrue(image.draw(new Canvas(frame)));
                             assertTrue((frame.getPixel(side / 2, side / 2) >>> 24) > 0);
                             (image == sample ? sampleCorners : controlCorners)[shape] = frame.getPixel(1, 1) >>> 24;
+                            if (image == sample) {
+                                int probe = side - 1 - AndroidUtilities.dp(3);
+                                bottom[shape] = frame.getPixel(probe, probe) >>> 24;
+                            }
                         } finally {
                             frame.recycle();
                         }
                     }
                     instrumentation.checkpoint("sticker shape=" + shape + " radii=" + Arrays.toString(radii)
-                            + " corner=" + sampleCorners[shape] + " opaqueControl=" + controlCorners[shape]);
+                            + " corner=" + sampleCorners[shape] + " opaqueControl=" + controlCorners[shape] + " lowerInset=" + bottom[shape]);
                 }
                 assertEquals(255, controlCorners[0]);
                 assertEquals(0, controlCorners[1]);
                 assertTrue("the example must show the difference between square and rounded", sampleCorners[0] > sampleCorners[1]);
+                assertTrue(Arrays.equals(sampleCorners, controlCorners));
+                assertTrue("bubble and uniform rounding must differ at the lower edge", bottom[1] > bottom[2]);
             } finally {
                 NaConfig.INSTANCE.getStickerShape().setConfigInt(saved);
                 removeStack(nav);
@@ -1523,9 +1545,19 @@ public class CanaryRegressionTest {
             int w = frame.getWidth(), h = frame.getHeight();
             RectF image = new RectF(0, 0, viewer.centerImage.getImageWidth(), viewer.centerImage.getImageHeight());
             ((Matrix) field(PhotoViewer.class, "centerImageTransform").get(viewer)).mapRect(image);
+            Method nominal = PhotoViewer.class.getDeclaredMethod("getContainerViewHeight", int.class);
+            Method fitted = PhotoViewer.class.getDeclaredMethod("getContainerViewHeight");
+            Method cap = PhotoViewer.class.getDeclaredMethod("limitToMeasuredHeight", int.class);
+            for (Method method : new Method[]{nominal, fitted, cap}) method.setAccessible(true);
+            int raw = (int) nominal.invoke(viewer, PhotoViewer.EDIT_MODE_NONE);
+            int fit = (int) fitted.invoke(viewer);
             String data = stage + " view=" + w + "x" + h + " displayY=" + AndroidUtilities.displaySize.y
-                    + " status=" + AndroidUtilities.statusBarHeight + " nav=" + AndroidUtilities.navigationBarHeight + " image=" + image;
+                    + " status=" + AndroidUtilities.statusBarHeight + " nav=" + AndroidUtilities.navigationBarHeight + " image=" + image
+                    + " inset=" + ((Rect) field(PhotoViewer.class, "insets").get(viewer)).bottom + " raw=" + raw + " fit=" + fit;
             instrumentation.checkpoint(data);
+            assertEquals(Math.min(raw, frame.getMeasuredHeight()), fit);
+            assertEquals(h, (int) cap.invoke(viewer, h + AndroidUtilities.dp(56)));
+            assertEquals(h - 1, (int) cap.invoke(viewer, h - 1));
             return image.width() > 0 && image.height() > 0 && image.left >= -1 && image.top >= -1
                     && image.right <= w + 1 && image.bottom <= h + 1 && Math.abs(image.centerX() - w / 2f) <= 1
                     && Math.abs(image.centerY() - h / 2f) <= 1 ? "" : data + "\n";
@@ -1635,6 +1667,214 @@ public class CanaryRegressionTest {
                 NaConfig.INSTANCE.getShowOnlineStatus().setConfigBool(before);
                 bitmap.recycle();
             }
+            return null;
+        });
+    }
+
+    @Test
+    public void pageDownRestoresStackedRepliesAndLongPressGoesToTheEnd() throws Exception {
+        onUi(() -> {
+            ArrayList<Integer> destinations = new ArrayList<>();
+            ChatActivity chat = new ChatActivity(new Bundle()) {
+                @Override public void scrollToMessageId(int id, int from, boolean select, int index, boolean force, int pinned, Integer task, Runnable loading) {
+                    destinations.add(id);
+                }
+
+                @Override public void scrollToLastMessage(boolean skipSponsored, boolean top, Runnable loading) {
+                    destinations.add(0);
+                }
+            };
+            Field helper = field(ChatActivity.class, "textSelectionHelper");
+            var constructor = helper.getType().getDeclaredConstructor();
+            constructor.setAccessible(true);
+            helper.set(chat, constructor.newInstance());
+            @SuppressWarnings("unchecked")
+            Stack<Integer> stack = (Stack<Integer>) field(ChatActivity.class, "returnToMessageIdsStack").get(chat);
+            stack.addAll(Arrays.asList(180, 150, 110));
+            Method longPress = ChatActivity.class.getDeclaredMethod("onSideControlButtonOnLongClick", int.class, View.class);
+            longPress.setAccessible(true);
+            boolean saved = NekoConfig.rememberAllBackMessages.Bool();
+            try {
+                NekoConfig.rememberAllBackMessages.setConfigBool(true);
+                chat.onPageDownClicked();
+                chat.onPageDownClicked();
+                assertEquals(Arrays.asList(110, 150), destinations);
+                assertEquals(Collections.singletonList(180), stack);
+                assertEquals(Boolean.TRUE, longPress.invoke(chat, ChatActivitySideControlsButtonsLayout.BUTTON_PAGE_DOWN, new View(activity)));
+                assertTrue(stack.empty());
+                assertEquals(Arrays.asList(110, 150, 0), destinations);
+                instrumentation.checkpoint("position seeded reply stack: short=110,150 long=latest remaining=" + stack.size());
+            } finally {
+                NekoConfig.rememberAllBackMessages.setConfigBool(saved);
+            }
+            return null;
+        });
+    }
+
+    @Test
+    public void savedPositionKeysStayDistinctForDifferentGroupsAndTopics() throws Exception {
+        onUi(() -> {
+            ArrayList<String> mismatches = new ArrayList<>();
+            for (boolean topicFirst : new boolean[]{false, true}) {
+                long group = topicFirst ? -900151L : -900152L;
+                long otherGroup = group - (11L << 12);
+                for (boolean topic : new boolean[]{topicFirst, !topicFirst, topicFirst}) {
+                    long did = topic ? otherGroup : group, tid = topic ? 11L : 0L;
+                    String expected = NotificationsController.getSharedPrefKey(did, tid, true);
+                    String actual = NotificationsController.getSharedPrefKey(did, tid);
+                    instrumentation.checkpoint("position topicFirst=" + topicFirst + " expected=" + expected + " actual=" + actual);
+                    if (!expected.equals(actual)) mismatches.add(expected + " became " + actual);
+                }
+            }
+            assertTrue(mismatches.toString(), mismatches.isEmpty());
+            return null;
+        });
+    }
+
+    @Test
+    public void archiveMergeKeepsPendingRepliesAndForwardsAtTheNewestEnd() throws Exception {
+        Method merge = AyuHistoryHook.class.getDeclaredMethod("mergeInjected", ArrayList.class, ArrayList.class, boolean.class);
+        merge.setAccessible(true);
+        for (boolean forward : new boolean[]{false, true}) {
+            for (int offset : new int[]{-1, 0, 1}) {
+                TLRPC.TL_messages_messages response = new TLRPC.TL_messages_messages();
+                ArrayList<TLRPC.Message> page = response.messages, extra = new ArrayList<>();
+                TLRPC.TL_message local = revision(900155, "Pending", false);
+                local.out = true;
+                local.id = -5;
+                local.send_state = MessageObject.MESSAGE_SEND_STATE_SENDING;
+                if (forward) {
+                    local.flags |= TLRPC.MESSAGE_FLAG_FWD;
+                    local.fwd_from = new TLRPC.TL_messageFwdHeader();
+                    local.fwd_from.date = local.date - 3600;
+                } else {
+                    local.flags |= TLRPC.MESSAGE_FLAG_REPLY;
+                    local.reply_to = new TLRPC.TL_messageReplyHeader();
+                    local.reply_to.reply_to_msg_id = 20;
+                }
+                page.add(local);
+                for (int i = 1; i < 30; i++) {
+                    TLRPC.TL_message item = revision(900155, "Earlier", false);
+                    item.id = 51 - i;
+                    item.date -= i + 5;
+                    page.add(item);
+                }
+                TLRPC.TL_message archived = revision(900155, "Archived", false);
+                archived.id = 60;
+                archived.date += offset;
+                if (offset == -1) {
+                    assertNull(AyuHistoryHook.doHookSync(0, response, new androidx.collection.LongSparseArray<>(),
+                            new androidx.collection.LongSparseArray<>(), 900155, 0, MessagesController.LOAD_BACKWARD,
+                            30, 0, 0, true, false, 0, false));
+                    assertEquals(30, page.size());
+                    assertEquals(local, page.get(0));
+                }
+                extra.add(archived);
+                merge.invoke(null, page, extra, false);
+                assertEquals(31, page.size());
+                assertEquals(local, page.get(offset > 0 ? 1 : 0));
+                assertEquals(archived, page.get(offset > 0 ? 0 : 1));
+                for (int i = 2; i < page.size(); i++) assertEquals(52 - i, page.get(i).id);
+                instrumentation.checkpoint("merge forward=" + forward + " archiveDelta=" + offset + " pendingIndex=" + page.indexOf(local));
+            }
+        }
+    }
+
+    private static void cacheGroupRow(SQLiteDatabase db, int id) throws Exception {
+        TLRPC.TL_message message = revision(900157, "Row " + id, false);
+        message.peer_id = new TLRPC.TL_peerChannel();
+        message.peer_id.channel_id = 900156;
+        message.dialog_id = -900156;
+        message.id = id;
+        message.date += id;
+        message.flags |= TLRPC.MESSAGE_FLAG_HAS_FROM_ID;
+        if (id == 100) {
+            message.flags |= TLRPC.MESSAGE_FLAG_FWD;
+            message.from_id = new TLRPC.TL_peerChannel();
+            message.from_id.channel_id = 900158;
+            message.fwd_from = new TLRPC.TL_messageFwdHeader();
+            message.fwd_from.flags = 1 | 4;
+            message.fwd_from.date = message.date - 60;
+            message.fwd_from.from_id = message.from_id;
+            message.fwd_from.channel_post = 79;
+        } else if (id == 102) {
+            message.flags |= TLRPC.MESSAGE_FLAG_REPLY;
+            message.reply_to = new TLRPC.TL_messageReplyHeader();
+            message.reply_to.flags = 1 << 4;
+            message.reply_to.reply_to_msg_id = 100;
+        }
+        NativeByteBuffer data = new NativeByteBuffer(message.getObjectSize());
+        try {
+            message.serializeToStream(data);
+            var statement = db.executeFast("INSERT INTO messages_v2(uid,mid,read_state,send_state,date,data,out) VALUES(-900156,?,3,0,?,?,0)");
+            try {
+                statement.bindInteger(1, id);
+                statement.bindInteger(2, message.date);
+                statement.bindByteBuffer(3, data);
+                statement.step();
+            } finally {
+                statement.dispose();
+            }
+        } finally {
+            data.reuse();
+        }
+    }
+
+    // Inspect the prepared cache result without dispatching its controller callback or starting a network load.
+    private static Runnable cachedHistory(int anchor, boolean process) {
+        return MessagesStorage.getInstance(0).getMessagesInternal(-900156, 0, 20, anchor, 0, 0, 801,
+                anchor == 0 ? MessagesController.LOAD_BACKWARD : MessagesController.LOAD_AROUND_MESSAGE,
+                ChatActivity.MODE_DEFAULT, 0, 55, process, false, null);
+    }
+
+    private static ArrayList<TLRPC.Message> cachedRows(Runnable delivery) throws Exception {
+        for (Field captured : delivery.getClass().getDeclaredFields()) {
+            if (!TLRPC.messages_Messages.class.isAssignableFrom(captured.getType())) continue;
+            captured.setAccessible(true);
+            return ((TLRPC.messages_Messages) captured.get(delivery)).messages;
+        }
+        throw new AssertionError("No prepared history page");
+    }
+
+    @Test
+    public void discardedSingleRowReplyWindowDoesNotSuppressAnchorReload() throws Exception {
+        storage(() -> {
+            SQLiteDatabase db = MessagesStorage.getInstance(0).getDatabase();
+            cacheGroupRow(db, 100);
+            cacheGroupRow(db, 102);
+            db.executeFast("INSERT INTO messages_holes(uid,start,end) VALUES(-900156,0,100),(-900156,100,102)").stepThis().dispose();
+            ArrayList<TLRPC.Message> latest = cachedRows(cachedHistory(0, true));
+            assertEquals(1, latest.size());
+            assertEquals(102, latest.get(0).id);
+            assertNotNull(latest.get(0).replyMessage);
+            assertEquals(100, latest.get(0).replyMessage.id);
+            assertEquals(79, latest.get(0).replyMessage.fwd_from.channel_post);
+            Runnable raw = cachedHistory(100, false), isolated = cachedHistory(100, true);
+            assertTrue(cachedRows(isolated).isEmpty());
+            cacheGroupRow(db, 99);
+            db.executeFast("UPDATE messages_holes SET end=99 WHERE uid=-900156 AND start=0").stepThis().dispose();
+            Runnable pair = cachedHistory(100, true);
+            assertEquals(2, cachedRows(pair).size());
+            assertEquals(100, cachedRows(pair).get(0).id);
+            cacheGroupRow(db, 98);
+            db.executeFast("UPDATE messages_holes SET end=98 WHERE uid=-900156 AND start=0").stepThis().dispose();
+            Runnable three = cachedHistory(100, true);
+            assertEquals(3, cachedRows(three).size());
+            // Identify the count by varying only the window size, independent of generated field names.
+            Field count = null;
+            for (Field captured : pair.getClass().getDeclaredFields()) {
+                if (captured.getType() != int.class) continue;
+                captured.setAccessible(true);
+                if (captured.getInt(pair) == 2 && captured.getInt(three) == 3) {
+                    assertNull(count);
+                    count = captured;
+                }
+            }
+            assertNotNull(count);
+            instrumentation.checkpoint("anchor reply=100 channelPost=79 raw=" + count.getInt(raw)
+                    + " isolatedRows=0 resultCount=" + count.getInt(isolated) + " controls=2,3");
+            assertEquals(1, count.getInt(raw));
+            assertEquals(0, count.getInt(isolated));
             return null;
         });
     }
