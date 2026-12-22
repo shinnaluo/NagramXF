@@ -37,6 +37,7 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import androidx.collection.LongSparseArray;
 import androidx.core.app.NotificationCompat;
 import androidx.core.app.Person;
 import androidx.core.graphics.Insets;
@@ -86,6 +87,7 @@ import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.INavigationLayout;
+import org.telegram.ui.ActionBar.SimpleTextView;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Adapters.ContactsAdapter;
 import org.telegram.ui.Cells.ChatActionCell;
@@ -103,6 +105,8 @@ import org.telegram.ui.Components.UpdateLayout;
 import org.telegram.ui.Components.VideoCompressButton;
 import org.telegram.ui.Components.VideoPlayer;
 import org.telegram.ui.Components.VideoTimelinePlayView;
+import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
+import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl;
 import org.telegram.ui.Components.chat.layouts.ChatActivitySideControlsButtonsLayout;
 import org.telegram.ui.Components.glass.GlassTabView;
 import org.telegram.ui.LauncherIconController.LauncherIcon;
@@ -110,6 +114,7 @@ import org.telegram.ui.iv.RichEditor;
 import org.telegram.ui.iv.RichEditorListView;
 import org.telegram.ui.iv.RichTextCell;
 import org.telegram.ui.iv.RichTextStyle;
+import org.telegram.utils.glass.source.GlassSourceColor;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -580,6 +585,100 @@ public class CanaryRegressionTest {
         }
     }
 
+    private static ChatActivity headerOnlyChat() {
+        // Suppress the shared-media preloader when constructing a standalone avatar container.
+        return new ChatActivity(new Bundle()) {
+            @Override public boolean isInBotForumMode() { return avatarContainer == null; }
+        };
+    }
+
+    private static int glassWidth(ActionBar bar, Canvas canvas) {
+        int width = AndroidUtilities.dp(400), height = AndroidUtilities.dp(64);
+        bar.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        bar.layout(0, 0, bar.getMeasuredWidth(), bar.getMeasuredHeight());
+        bar.draw(canvas);
+        Rect bounds = new Rect();
+        assertTrue(bar.getCenterGlassRect(bounds));
+        return bounds.width();
+    }
+
+    @Test
+    public void typingGlassFitsTheSubtitleAndReturnsToItsIdleWidth() throws Exception {
+        ConfigItem adaptive = NaConfig.INSTANCE.getAdaptiveChatTitleWidth();
+        boolean saved = onUi(adaptive::Bool);
+        Bitmap image = Bitmap.createBitmap(AndroidUtilities.dp(400), AndroidUtilities.dp(80), Bitmap.Config.ARGB_8888);
+        Canvas canvas = new Canvas(image);
+        try {
+            for (boolean centered : new boolean[]{false, true}) {
+                int[] widths = new int[3];
+                ActionBar bar = onUi(() -> {
+                    adaptive.changed(true);
+                    ChatActivity chat = headerOnlyChat();
+                    TLRPC.Chat group = new TLRPC.TL_chat();
+                    group.id = 900172;
+                    group.title = "Group";
+                    group.participants_count = 3;
+                    chat.currentChat = group;
+                    field(ChatActivity.class, "dialog_id").setLong(chat, -group.id);
+                    ChatAvatarContainer avatar = new ChatAvatarContainer(activity, chat, false) {
+                        @Override protected boolean isCentered() { return centered; }
+                    };
+                    chat.avatarContainer = avatar;
+                    assertNull(avatar.getSharedMediaPreloader());
+                    avatar.setGlassMode();
+                    avatar.setTitle(group.title);
+                    avatar.updateSubtitle(false);
+                    ActionBar header = new ActionBar(activity);
+                    header.setOccupyStatusBar(false);
+                    header.setBackButtonImage(R.drawable.ic_ab_back);
+                    FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT);
+                    params.leftMargin = params.rightMargin = AndroidUtilities.dp(52);
+                    header.addView(avatar, 0, params);
+                    header.setupGlass(new BlurredBackgroundDrawableViewFactory(new GlassSourceColor()),
+                            BlurredBackgroundProviderImpl.topPanelChatActivity(null));
+                    header.setChatAvatarContainer(avatar);
+                    widths[0] = glassWidth(header, canvas);
+                    SimpleTextView subtitle = (SimpleTextView) avatar.getSubtitleTextView();
+                    String idle = subtitle.getText().toString();
+                    MessagesController controller = MessagesController.getInstance(0);
+                    assertNull(controller.printingStrings.get(-group.id));
+                    assertNull(controller.printingStringsTypes.get(-group.id));
+                    LongSparseArray<CharSequence> text = new LongSparseArray<>();
+                    LongSparseArray<Integer> type = new LongSparseArray<>();
+                    text.put(0, "Sample member is typing...");
+                    type.put(0, 0);
+                    controller.printingStrings.put(-group.id, text);
+                    controller.printingStringsTypes.put(-group.id, type);
+                    try {
+                        avatar.updateSubtitle(true);
+                        widths[1] = glassWidth(header, canvas);
+                        float content = avatar.getContentTextWidth();
+                        instrumentation.checkpoint("typing centered=" + centered + " idle=" + widths[0]
+                                + " typing=" + widths[1] + " textAndDrawables=" + content);
+                        assertEquals("Sample member is typing", subtitle.getText().toString());
+                        assertTrue(widths[1] > widths[0]);
+                        assertTrue(widths[1] >= content);
+                    } finally {
+                        controller.printingStrings.remove(-group.id);
+                        controller.printingStringsTypes.remove(-group.id);
+                        avatar.updateSubtitle(true);
+                    }
+                    widths[2] = glassWidth(header, canvas);
+                    assertEquals(idle, subtitle.getText().toString());
+                    return header;
+                });
+                long deadline = SystemClock.uptimeMillis() + 650;
+                awaitStableFrames("typing background contracted", () -> SystemClock.uptimeMillis() >= deadline);
+                int restored = onUi(() -> glassWidth(bar, canvas));
+                instrumentation.checkpoint("typing centered=" + centered + " startOfReturn=" + widths[2] + " restored=" + restored);
+                assertEquals(widths[0], restored);
+            }
+        } finally {
+            onUi(() -> { adaptive.changed(saved); image.recycle(); return null; });
+        }
+    }
+
     @Test
     public void editOwnTagRequiresAnEligibleMemberAndGroup() throws Exception {
         onUi(() -> {
@@ -613,7 +712,7 @@ public class CanaryRegressionTest {
     @Test
     public void chatHeaderKeepsKnownNamesAndRefreshesWhenTheContactIndexArrives() throws Exception {
         onUi(() -> {
-            ChatActivity chat = new ChatActivity(new Bundle());
+            ChatActivity chat = headerOnlyChat();
             TLRPC.User user = new TLRPC.TL_user();
             user.id = 900051;
             user.first_name = "Fixture";
@@ -622,6 +721,7 @@ public class CanaryRegressionTest {
             chat.currentUser = user;
             field(ChatActivity.class, "dialog_id").setLong(chat, user.id);
             chat.avatarContainer = new ChatAvatarContainer(activity, chat, false);
+            assertNull(chat.avatarContainer.getSharedMediaPreloader());
             ContactsController contacts = ContactsController.getInstance(0);
             Field loading = field(ContactsController.class, "loadingContacts");
             boolean before = loading.getBoolean(contacts);
@@ -1467,7 +1567,78 @@ public class CanaryRegressionTest {
         });
     }
 
-    private static int[] sheetSamples(BottomSheet sheet, View backdrop, int color) throws Exception {
+    @Test
+    public void connectionOverlayRestoresANonemptyTitleDuringAFolderTransition() throws Exception {
+        BaseFragment page = onUi(CanaryRegressionTest::blankPage);
+        INavigationLayout stack = onUi(() -> attachStack(page));
+        ConfigItem useName = NaConfig.INSTANCE.getCustomTitleUserName();
+        boolean saved = onUi(useName::Bool);
+        try {
+            SpannableString name = new SpannableString("Sample Name");
+            ActionBar bar = onUi(() -> {
+                useName.changed(true);
+                ActionBar header = page.getActionBar();
+                header.setAllowOverlayTitle(true);
+                header.setCenterTitleInAvailableSpace(true);
+                header.setUseContainerForTitles();
+                header.createAdditionalSubTitleOverlayContainer();
+                header.setTitleScrollNonFitText(true);
+                header.setTitle(name);
+                return header;
+            });
+            awaitStableFrames("initial nonempty title", () -> bar.getTitleTextView().isShown()
+                    && bar.getTitleTextView().getWidth() > 0 && bar.getTitleTextView().getAlpha() == 1f);
+            for (String stage : new String[]{"direct", "settled", "interrupted"}) {
+                if (stage.equals("settled")) {
+                    onUi(() -> { bar.setTitleAnimatedX(name, null, false, 250); return null; });
+                    awaitStableFrames("folder animation completed", () -> bar.getTitleTextView2() == null
+                            && bar.getTitleTextView().getAlpha() == 1f);
+                }
+                onUi(() -> {
+                    if (stage.equals("interrupted")) bar.setTitleAnimatedX(name, null, false, 250);
+                    float initialAlpha = bar.getTitleTextView().getAlpha();
+                    page.setTitleOverlayText("Connecting", R.string.Connecting, null);
+                    instrumentation.checkpoint("title stage=" + stage + " beforeOverlay=" + initialAlpha);
+                    return null;
+                });
+                awaitStableFrames("connection overlay settled", () -> bar.getTitleTextView2() == null
+                        && bar.getTitleTextView().getTranslationY() == 0);
+                float overlayAlpha = onUi(() -> {
+                    assertFalse(name.toString().equals(bar.getTitle()));
+                    float alpha = bar.getTitleTextView().getAlpha();
+                    page.setTitleOverlayText(null, 0, null);
+                    return alpha;
+                });
+                awaitStableFrames("original title restored", () -> bar.getTitleTextView2() == null
+                        && bar.getTitleTextView().getTranslationY() == 0);
+                onUi(() -> {
+                    View title = bar.getTitleTextView();
+                    instrumentation.checkpoint("title stage=" + stage + " overlay=" + overlayAlpha + " restored=" + title.getAlpha()
+                            + " chars=" + bar.getTitle().length() + " width=" + title.getWidth() + " visible=" + title.isShown());
+                    assertEquals(name.toString(), bar.getTitle());
+                    assertTrue(title.isShown() && title.getWidth() > 0);
+                    assertEquals("restored " + stage, 1f, title.getAlpha(), 0.001f);
+                    assertEquals("overlay " + stage, 1f, overlayAlpha, 0.001f);
+                    return null;
+                });
+            }
+        } finally {
+            onUi(() -> { useName.changed(saved); removeStack(stack); return null; });
+        }
+    }
+
+    private static final class SheetBand {
+        final int control;
+        final int[][] display, surface;
+
+        SheetBand(int control, int[][] display, int[][] surface) {
+            this.control = control;
+            this.display = display;
+            this.surface = surface;
+        }
+    }
+
+    private static SheetBand sheetSamples(BottomSheet sheet, View backdrop, int color) throws Exception {
         onUi(() -> { backdrop.setBackgroundColor(color); return null; });
         awaitStableFrames("settled sheet", () -> sheet.getContainerView().getTranslationY() == 0
                 && sheet.getContainerView().isShown() && sheet.getBottomInset() > 0);
@@ -1482,14 +1653,15 @@ public class CanaryRegressionTest {
             instrumentation.checkpoint("sheet root=" + root.getWidth() + "x" + root.getHeight() + " inset=" + sheet.getBottomInset()
                     + " navTop=" + (last + 1) + " contentBottom=" + (child[1] + content.getHeight()));
             assertEquals(last + 1, child[1] + content.getHeight());
-            return new int[]{screen[0] + root.getWidth() / 4, last, child[1] - AndroidUtilities.dp(32),
-                    window[0] + root.getWidth() / 4, window[1] + boundary - 1};
+            return new int[]{screen[0], last, child[1] - AndroidUtilities.dp(32),
+                    window[0], window[1] + boundary - 1, root.getWidth()};
         });
-        // Compare the dialog surface and the composed display, retaining only a few pixels from the test fixture.
-        Bitmap patch = Bitmap.createBitmap(1, 3, Bitmap.Config.ARGB_8888);
+        // Compare only the three full-width rows straddling the navigation boundary.
+        int width = position[5];
+        Bitmap patch = Bitmap.createBitmap(width, 3, Bitmap.Config.ARGB_8888);
         try {
             CompletableFuture<Integer> status = new CompletableFuture<>();
-            Rect area = new Rect(position[3], position[4] - 1, position[3] + 1, position[4] + 2);
+            Rect area = new Rect(position[3], position[4] - 1, position[3] + width, position[4] + 2);
             PixelCopy.request(sheet.getWindow(), area, patch, status::complete, new Handler(activity.getMainLooper()));
             assertEquals(Integer.valueOf(PixelCopy.SUCCESS), status.get(5, TimeUnit.SECONDS));
             Bitmap capture = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_USE_ACCESSIBILITY).takeScreenshot();
@@ -1498,12 +1670,17 @@ public class CanaryRegressionTest {
             if (capture != screen) capture.recycle();
             assertNotNull(screen);
             try {
-                int x = position[0], y = position[1];
-                int[] samples = {screen.getPixel(x, position[2]), screen.getPixel(x, y - 1), screen.getPixel(x, y), screen.getPixel(x, y + 1),
-                        patch.getPixel(0, 0), patch.getPixel(0, 1), patch.getPixel(0, 2)};
+                int x = width / 4;
+                int[][] display = new int[3][width], surface = new int[3][width];
+                for (int row = 0; row < 3; row++) {
+                    screen.getPixels(display[row], 0, width, position[0], position[1] - 1 + row, width, 1);
+                    patch.getPixels(surface[row], 0, width, 0, row, width, 1);
+                }
+                int control = screen.getPixel(position[0] + x, position[2]);
+                int[] samples = {control, display[0][x], display[1][x], display[2][x], surface[0][x], surface[1][x], surface[2][x]};
                 instrumentation.checkpoint("sheet backdrop/control, screen[-2,-1,0], surface[-2,-1,0]="
                         + Arrays.toString(Arrays.stream(samples).mapToObj(Integer::toHexString).toArray()));
-                return samples;
+                return new SheetBand(control, display, surface);
             } finally {
                 screen.recycle();
             }
@@ -1529,13 +1706,25 @@ public class CanaryRegressionTest {
                 builder.addItem("Datacenter", R.drawable.msg_stats, null);
                 return builder.show();
             });
-            int[] blue = sheetSamples(sheet, backdrop, 0xff0000ff);
-            int[] red = sheetSamples(sheet, backdrop, 0xffff0000);
-            assertTrue("control above the sheet must see the changed backdrop", blue[0] != red[0]);
-            assertEquals(255, blue[5] >>> 24);
-            assertEquals(255, red[5] >>> 24);
-            assertEquals("row before last", blue[1], red[1]);
-            assertEquals("last row before navigation", blue[2], red[2]);
+            SheetBand blue = sheetSamples(sheet, backdrop, 0xff0000ff);
+            SheetBand red = sheetSamples(sheet, backdrop, 0xffff0000);
+            assertTrue("control above the sheet must see the changed backdrop", blue.control != red.control);
+            int width = blue.display[0].length;
+            assertEquals(width, red.display[0].length);
+            int[] visibleChanges = new int[3], windowChanges = new int[3], translucent = new int[3];
+            for (int row = 0; row < 3; row++) {
+                for (int x = 0; x < width; x++) {
+                    if (blue.display[row][x] != red.display[row][x]) visibleChanges[row]++;
+                    if (blue.surface[row][x] != red.surface[row][x]) windowChanges[row]++;
+                    if ((blue.surface[row][x] >>> 24) < 255 || (red.surface[row][x] >>> 24) < 255) translucent[row]++;
+                }
+            }
+            instrumentation.checkpoint("sheet width=" + width + " changes[-2,-1,0] display=" + Arrays.toString(visibleChanges)
+                    + " window=" + Arrays.toString(windowChanges) + " translucent=" + Arrays.toString(translucent));
+            assertEquals("row before last", 0, visibleChanges[0]);
+            assertEquals("last row before navigation", 0, visibleChanges[1]);
+            assertEquals("last surface row", 0, windowChanges[1]);
+            assertEquals("last row opacity", 0, translucent[1]);
         } finally {
             BottomSheet shown = sheet;
             onUi(() -> {
@@ -1692,7 +1881,12 @@ public class CanaryRegressionTest {
             for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_CANCEL}) {
                 MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x,
                         action == MotionEvent.ACTION_DOWN ? y : y - AndroidUtilities.dp(48), 0);
-                try { root.dispatchTouchEvent(e); } finally { e.recycle(); }
+                try {
+                    boolean handled = root.dispatchTouchEvent(e);
+                    if (action == MotionEvent.ACTION_DOWN) assertTrue("touch must have a target", handled);
+                } finally {
+                    e.recycle();
+                }
             }
             return actions.contains(MotionEvent.ACTION_DOWN) && actions.contains(MotionEvent.ACTION_MOVE);
         } finally {
@@ -1732,8 +1926,18 @@ public class CanaryRegressionTest {
                     assertTrue(y < page.getHeight() && y < updates.getTop());
                     assertTrue(pageReceivesDrag(root, page, x, AndroidUtilities.dp(180)));
                     received[i] = pageReceivesDrag(root, page, x, y);
+                    int barY = Math.round(wrapper.getY() + strip.getY() + strip.getHeight() / 2f);
+                    boolean right = pageReceivesDrag(root, page, w - x, barY);
+                    boolean throughTabs = pageReceivesDrag(root, page, w / 2, barY);
                     instrumentation.checkpoint("contacts update=" + updates.isUpdateLayoutVisible() + " pageHeight=" + page.getHeight()
-                            + " wrapperTop=" + wrapper.getY() + " stripLeft=" + strip.getX() + " outsideDrag=" + received[i]);
+                            + " wrapperTop=" + wrapper.getY() + " stripLeft=" + strip.getX() + " outsideDrag=" + received[i]
+                            + " rightDrag=" + right + " throughTabs=" + throughTabs);
+                    assertTrue("right of the tab bar", right);
+                    assertFalse("the bar itself must still intercept", throughTabs);
+                    assertTrue("left of the tab bar", pageReceivesDrag(root, page, x, barY));
+                    if (updates.isUpdateLayoutVisible()) {
+                        assertFalse("update strip itself must still intercept", pageReceivesDrag(root, page, x, updates.getTop() + AndroidUtilities.dp(12)));
+                    }
                 }
                 assertTrue("side drag without update", received[0]);
                 assertTrue("side drag with update", received[1]);
@@ -1747,6 +1951,19 @@ public class CanaryRegressionTest {
     @Test
     public void draggingContactsFastScrollToTheEndReachesTheLastRow() throws Exception {
         onUi(() -> {
+            int[] target = new int[2];
+            float[] fractions = {0f, 0.5f, 0.999f, 1f};
+            for (int sampleSize : new int[]{0, 1, 100}) {
+                ContactsAdapter probe = new ContactsAdapter(activity, null, 0, true, null, null, 0) {
+                    @Override public int getItemCount() { return sampleSize; }
+                };
+                int[] expected = sampleSize == 100 ? new int[]{0, 50, 99, 99} : new int[]{0, 0, 0, 0};
+                for (int i = 0; i < fractions.length; i++) {
+                    probe.getPositionForScrollProgress(null, fractions[i], target);
+                    assertEquals(expected[i], target[0]);
+                    assertEquals(0, target[1]);
+                }
+            }
             ArrayList<Integer> failures = new ArrayList<>();
             for (int heightDp : new int[]{80, 124, 360}) {
                 RecyclerListView list = new RecyclerListView(activity);
