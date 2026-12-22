@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
+import android.app.Notification;
 import android.app.UiAutomation;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
@@ -36,6 +37,11 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.TextView;
 
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.Person;
+import androidx.core.graphics.Insets;
+import androidx.core.view.WindowInsetsCompat;
+import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.radolyn.ayugram.AyuConstants;
@@ -81,6 +87,7 @@ import org.telegram.ui.ActionBar.BaseFragment;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Adapters.ContactsAdapter;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.AnimatedTextView;
@@ -91,6 +98,8 @@ import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.MenuToItemOptions;
 import org.telegram.ui.Components.MessagePrivateSeenView;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
+import org.telegram.ui.Components.RecyclerListView;
+import org.telegram.ui.Components.UpdateLayout;
 import org.telegram.ui.Components.VideoCompressButton;
 import org.telegram.ui.Components.VideoPlayer;
 import org.telegram.ui.Components.VideoTimelinePlayView;
@@ -121,6 +130,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
 import tw.nekomimi.nekogram.NekoConfig;
+import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
 import tw.nekomimi.nekogram.ui.BottomBuilder;
 import tw.nekomimi.nekogram.ui.cells.AvatarCornersPreviewCell;
@@ -1671,6 +1681,245 @@ public class CanaryRegressionTest {
         });
     }
 
+    private static boolean pageReceivesDrag(View root, View page, int x, int y) {
+        ArrayList<Integer> actions = new ArrayList<>();
+        page.setOnTouchListener((v, event) -> {
+            actions.add(event.getActionMasked());
+            return true;
+        });
+        try {
+            long down = SystemClock.uptimeMillis();
+            for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_CANCEL}) {
+                MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, x,
+                        action == MotionEvent.ACTION_DOWN ? y : y - AndroidUtilities.dp(48), 0);
+                try { root.dispatchTouchEvent(e); } finally { e.recycle(); }
+            }
+            return actions.contains(MotionEvent.ACTION_DOWN) && actions.contains(MotionEvent.ACTION_MOVE);
+        } finally {
+            page.setOnTouchListener(null);
+        }
+    }
+
+    @Test
+    public void landscapeDragsBesideTheTabBarReachThePageWithAnUpdateStrip() throws Exception {
+        onUi(() -> {
+            MainTabsActivity tabs = new MainTabsActivity() {
+                @Override public Activity getParentActivity() { return activity; }
+                @Override protected BaseFragment createBaseFragmentAt(int position) { return blankPage(); }
+            };
+            try {
+                assertTrue(tabs.onFragmentCreate());
+                View root = tabs.createView(activity);
+                View page = tabs.getCurrentVisibleFragment().getFragmentView();
+                View wrapper = (View) field(MainTabsActivity.class, "tabsViewWrapper").get(tabs);
+                View strip = (View) field(MainTabsActivity.class, "tabsBarContainer").get(tabs);
+                UpdateLayoutWrapper updates = (UpdateLayoutWrapper) field(MainTabsActivity.class, "updateLayoutWrapper").get(tabs);
+                if (updates.getChildCount() == 0) new UpdateLayout(activity, updates).createUpdateUI(0);
+                View update = updates.getChildAt(0);
+                update.setTranslationY(0);
+                int w = AndroidUtilities.dp(792), h = AndroidUtilities.dp(360), nav = AndroidUtilities.dp(16);
+                WindowInsetsCompat insets = new WindowInsetsCompat.Builder(WindowInsetsCompat.CONSUMED)
+                        .setInsets(WindowInsetsCompat.Type.navigationBars(), Insets.of(0, 0, 0, nav)).build();
+                int x = AndroidUtilities.dp(80), y = AndroidUtilities.dp(238);
+                boolean[] received = new boolean[2];
+                for (int i = 0; i < 2; i++) {
+                    update.setVisibility(i == 0 ? View.GONE : View.VISIBLE);
+                    tabs.onApplyWindowInsets(root, insets);
+                    root.measure(View.MeasureSpec.makeMeasureSpec(w, View.MeasureSpec.EXACTLY), View.MeasureSpec.makeMeasureSpec(h, View.MeasureSpec.EXACTLY));
+                    root.layout(0, 0, w, h);
+                    assertEquals(View.VISIBLE, wrapper.getVisibility());
+                    assertTrue(strip.getWidth() > 0 && x < strip.getX());
+                    assertTrue(y < page.getHeight() && y < updates.getTop());
+                    assertTrue(pageReceivesDrag(root, page, x, AndroidUtilities.dp(180)));
+                    received[i] = pageReceivesDrag(root, page, x, y);
+                    instrumentation.checkpoint("contacts update=" + updates.isUpdateLayoutVisible() + " pageHeight=" + page.getHeight()
+                            + " wrapperTop=" + wrapper.getY() + " stripLeft=" + strip.getX() + " outsideDrag=" + received[i]);
+                }
+                assertTrue("side drag without update", received[0]);
+                assertTrue("side drag with update", received[1]);
+            } finally {
+                tabs.onFragmentDestroy();
+            }
+            return null;
+        });
+    }
+
+    @Test
+    public void draggingContactsFastScrollToTheEndReachesTheLastRow() throws Exception {
+        onUi(() -> {
+            ArrayList<Integer> failures = new ArrayList<>();
+            for (int heightDp : new int[]{80, 124, 360}) {
+                RecyclerListView list = new RecyclerListView(activity);
+                var manager = new LinearLayoutManager(activity, LinearLayoutManager.VERTICAL, false) {
+                    int requested = RecyclerView.NO_POSITION;
+                    @Override public void scrollToPositionWithOffset(int position, int offset) {
+                        requested = position;
+                        super.scrollToPositionWithOffset(position, offset);
+                    }
+                };
+                list.setLayoutManager(manager);
+                var contacts = new ContactsAdapter(activity, null, 0, true, null, null, 0) {
+                    float progress;
+                    @Override public void getPositionForScrollProgress(RecyclerListView view, float fraction, int[] position) {
+                        progress = fraction;
+                        super.getPositionForScrollProgress(view, fraction, position);
+                    }
+                    @Override public int getSectionCount() { return 1; }
+                    @Override public int getCountForSection(int section) { return 100; }
+                    @Override public int getItemViewType(int section, int position) { return 0; }
+                    @Override public boolean isEnabled(RecyclerView.ViewHolder holder, int section, int row) { return true; }
+                    @Override public String getLetter(int position) { return null; }
+                    @Override public RecyclerView.ViewHolder onCreateViewHolder(ViewGroup parent, int type) {
+                        View row = new View(activity);
+                        row.setLayoutParams(new RecyclerView.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, AndroidUtilities.dp(48)));
+                        return new RecyclerListView.Holder(row);
+                    }
+                    @Override public void onBindViewHolder(int section, int position, RecyclerView.ViewHolder holder) {}
+                };
+                list.setAdapter(contacts);
+                int width = AndroidUtilities.dp(720), height = AndroidUtilities.dp(heightDp);
+                int wSpec = View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY);
+                int hSpec = View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY);
+                list.measure(wSpec, hSpec);
+                list.layout(0, 0, width, height);
+                assertEquals(0, manager.findFirstVisibleItemPosition());
+                list.setFastScrollEnabled(RecyclerListView.FastScroll.LETTER_TYPE);
+                list.setFastScrollVisible(true);
+                RecyclerListView.FastScroll thumb = list.getFastScroll();
+                thumb.measure(wSpec, hSpec);
+                thumb.setProgress(0f);
+                long down = SystemClock.uptimeMillis();
+                for (int action : new int[]{MotionEvent.ACTION_DOWN, MotionEvent.ACTION_MOVE, MotionEvent.ACTION_UP}) {
+                    MotionEvent e = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action, AndroidUtilities.dp(LocaleController.isRTL ? 7 : 125),
+                            action == MotionEvent.ACTION_DOWN ? AndroidUtilities.dp(27) : height - AndroidUtilities.dp(10), 0);
+                    try { assertTrue(thumb.onTouchEvent(e)); } finally { e.recycle(); }
+                }
+                assertEquals(1f, contacts.progress, 0.001f);
+                list.measure(wSpec, hSpec);
+                list.layout(0, 0, width, height);
+                int last = manager.findLastVisibleItemPosition();
+                instrumentation.checkpoint("contacts trackDp=" + heightDp + " requested=" + manager.requested + " lastVisible=" + last);
+                if (manager.requested != 99 || last != 99) failures.add(heightDp);
+            }
+            assertTrue("Missed the last contact for tracks " + failures, failures.isEmpty());
+            return null;
+        });
+    }
+
+    @Test
+    public void cachedNotificationAvatarSurvivesMessagingStyleWithoutPosting() throws Exception {
+        File file = File.createTempFile("sender-avatar-", ".png", activity.getCacheDir());
+        try {
+            Bitmap source = Bitmap.createBitmap(96, 96, Bitmap.Config.ARGB_8888);
+            source.eraseColor(0xff2468ac);
+            try (FileOutputStream stream = new FileOutputStream(file)) {
+                assertTrue(source.compress(Bitmap.CompressFormat.PNG, 100, stream));
+            } finally {
+                source.recycle();
+            }
+            for (File input : new File[]{file, null, new File(file.getPath() + ".missing")}) {
+                Person sender = NotificationsController.loadRoundAvatar(900160L, input, new Person.Builder().setName("Sender")).build();
+                boolean cached = input == file;
+                assertEquals(cached, sender.getIcon() != null);
+                NotificationCompat.MessagingStyle style = new NotificationCompat.MessagingStyle(new Person.Builder().setName("Me").build());
+                style.addMessage("Text", 1700000000000L, sender);
+                Notification notification = new NotificationCompat.Builder(activity).setSmallIcon(R.mipmap.ic_launcher_dr).setStyle(style).build();
+                Notification.MessagingStyle recovered = (Notification.MessagingStyle) Notification.Builder.recoverBuilder(activity, notification).getStyle();
+                assertEquals(1, recovered.getMessages().size());
+                android.app.Person restored = recovered.getMessages().get(0).getSenderPerson();
+                assertNotNull(restored);
+                assertEquals(cached, restored.getIcon() != null);
+                instrumentation.checkpoint("avatar input=" + (cached ? "cached" : input == null ? "absent" : "missing")
+                        + " person=" + (sender.getIcon() != null) + " recovered=" + (restored.getIcon() != null));
+                if (cached) {
+                    Bitmap bitmap = sender.getIcon().getBitmap().copy(Bitmap.Config.ARGB_8888, false);
+                    try {
+                        assertEquals(0, bitmap.getPixel(0, 0) >>> 24);
+                        assertEquals(0xff2468ac, bitmap.getPixel(48, 48));
+                    } finally {
+                        bitmap.recycle();
+                    }
+                }
+            }
+        } finally {
+            Files.deleteIfExists(file.toPath());
+        }
+    }
+
+    @Test
+    public void plainMessageTapKeepsGroupedActionsWhenAllExtraRowsAreOff() throws Exception {
+        onUi(() -> {
+            Theme.createChatResources(activity, false);
+            NaConfig config = NaConfig.INSTANCE;
+            ConfigItem[] flags = {config.getGroupedMessageMenu(), config.getShowReactions(), config.getHideReactions(),
+                    config.getEnableSaveEditsHistory(), config.getShowReplyInPrivate(), config.getShowCopyLink(), config.getShowCopyFrame(),
+                    config.getShowCopyPhoto(), config.getShowCopyAsSticker(), config.getShowAddToStickers(), config.getShowAddToFavorites(),
+                    config.getShowNoQuoteForward(), config.getShowSetReminder(), NekoConfig.showAddToSavedMessages, config.getShowAddToBookmark(),
+                    NekoConfig.showRepeat, config.getShowRepeatAsCopy(), NekoConfig.showDeleteDownloadedFile, NekoConfig.showOpenFileInOtherApp,
+                    NekoConfig.showViewHistory, NekoConfig.showTranslate, config.getShowTranslateMessageLLM(), NekoConfig.showShareMessages,
+                    NekoConfig.showMessageHide, NekoConfig.showReport, NekoConfig.showAdminActions, NekoConfig.showChangePermissions, NekoConfig.showMessageDetails};
+            boolean[] saved = new boolean[flags.length];
+            for (int i = 0; i < flags.length; i++) saved[i] = flags[i].Bool();
+            try {
+                for (ConfigItem flag : flags) flag.changed(false);
+                config.getGroupedMessageMenu().changed(true);
+                config.getShowReactions().changed(true);
+                TLRPC.User user = new TLRPC.TL_user();
+                user.id = 900161;
+                user.first_name = "Test";
+                MessageObject message = new MessageObject(0, revision(user.id, "Plain", false), true, false);
+                assertEquals(MessageObject.TYPE_TEXT, message.type);
+                assertFalse(message.canEditMessage(null));
+                ChatMessageCell cell = new ChatMessageCell(activity, 0) {
+                    @Override public MessageObject getMessageObject() { return message; }
+                    @Override public MessageObject getPrimaryMessageObject() { return message; }
+                };
+                var chat = new ChatActivity(new Bundle()) {
+                    boolean omitActions;
+                    ArrayList<Integer> rows;
+                    int passed;
+                    @Override public Activity getParentActivity() { return activity; }
+                    @Override public void fillMessageMenu(MessageObject primary, ArrayList<Integer> icons, ArrayList<CharSequence> items, ArrayList<Integer> options) {
+                        if (!omitActions) super.fillMessageMenu(primary, icons, items, options);
+                        rows = options;
+                    }
+                    @Override public void closeMenu() { passed++; }
+                };
+                field(BaseFragment.class, "actionBar").set(chat, new ActionBar(activity));
+                field(ChatActivity.class, "dialog_id").setLong(chat, user.id);
+                chat.currentUser = user;
+                // An existing popup stops dispatch immediately after the empty-menu check, before loading reactions.
+                chat.scrimPopupWindow = new ActionBarPopupWindow(new FrameLayout(activity), 1, 1);
+                chat.onItemClickListener.onItemClick(cell, 0, 0f, 0f);
+                Object status = field(ChatActivity.class, "lastMessageMenuStatus").get(chat);
+                assertNotNull(status);
+                assertTrue(field(status.getClass(), "allowCopy").getBoolean(status));
+                instrumentation.checkpoint("menu grouped rows=" + chat.rows + " copy=true passed=" + chat.passed);
+                assertTrue(chat.rows.isEmpty());
+                assertEquals(1, chat.passed);
+                chat.omitActions = true;
+                chat.onItemClickListener.onItemClick(cell, 0, 0f, 0f);
+                assertNull(field(ChatActivity.class, "lastMessageMenuStatus").get(chat));
+                assertTrue(chat.rows.isEmpty());
+                assertEquals(1, chat.passed);
+                chat.omitActions = false;
+                config.getShowAddToBookmark().changed(true);
+                chat.onItemClickListener.onItemClick(cell, 0, 0f, 0f);
+                assertEquals(1, chat.rows.size());
+                assertEquals(2, chat.passed);
+                config.getShowAddToBookmark().changed(false);
+                config.getGroupedMessageMenu().changed(false);
+                chat.onItemClickListener.onItemClick(cell, 0, 0f, 0f);
+                assertFalse(chat.rows.isEmpty());
+                assertEquals(3, chat.passed);
+                instrumentation.checkpoint("menu no actions blocked, bookmark rows=1, ungrouped rows=" + chat.rows.size());
+            } finally {
+                for (int i = 0; i < flags.length; i++) flags[i].changed(saved[i]);
+            }
+            return null;
+        });
+    }
+
     @Test
     public void pageDownRestoresStackedRepliesAndLongPressGoesToTheEnd() throws Exception {
         onUi(() -> {
@@ -1720,13 +1969,19 @@ public class CanaryRegressionTest {
                 long otherGroup = group - (11L << 12);
                 for (boolean topic : new boolean[]{topicFirst, !topicFirst, topicFirst}) {
                     long did = topic ? otherGroup : group, tid = topic ? 11L : 0L;
-                    String expected = NotificationsController.getSharedPrefKey(did, tid, true);
+                    String expected = topic ? otherGroup + "_11" : String.valueOf(group);
+                    assertEquals(expected, NotificationsController.getSharedPrefKey(did, tid, true));
                     String actual = NotificationsController.getSharedPrefKey(did, tid);
                     instrumentation.checkpoint("position topicFirst=" + topicFirst + " expected=" + expected + " actual=" + actual);
                     if (!expected.equals(actual)) mismatches.add(expected + " became " + actual);
                 }
             }
             assertTrue(mismatches.toString(), mismatches.isEmpty());
+            for (long topic : new long[]{0, 99, (1L << 52) + 99}) {
+                String key = topic == 0 ? "900150" : "900150_" + topic;
+                assertEquals(key, NotificationsController.getSharedPrefKey(900150, topic));
+                assertEquals(key, NotificationsController.getSharedPrefKey(900150, topic, true));
+            }
             return null;
         });
     }
@@ -1843,7 +2098,8 @@ public class CanaryRegressionTest {
             cacheGroupRow(db, 100);
             cacheGroupRow(db, 102);
             db.executeFast("INSERT INTO messages_holes(uid,start,end) VALUES(-900156,0,100),(-900156,100,102)").stepThis().dispose();
-            ArrayList<TLRPC.Message> latest = cachedRows(cachedHistory(0, true));
+            Runnable tail = cachedHistory(0, true);
+            ArrayList<TLRPC.Message> latest = cachedRows(tail);
             assertEquals(1, latest.size());
             assertEquals(102, latest.get(0).id);
             assertNotNull(latest.get(0).replyMessage);
@@ -1875,6 +2131,14 @@ public class CanaryRegressionTest {
                     + " isolatedRows=0 resultCount=" + count.getInt(isolated) + " controls=2,3");
             assertEquals(1, count.getInt(raw));
             assertEquals(0, count.getInt(isolated));
+            assertEquals(1, count.getInt(tail));
+            assertEquals(0, count.getInt(cachedHistory(101, true)));
+            cacheGroupRow(db, 103);
+            Runnable outside = cachedHistory(104, true);
+            assertTrue(cachedRows(outside).isEmpty());
+            assertEquals(2, count.getInt(cachedHistory(104, false)));
+            assertEquals(0, count.getInt(outside));
+            instrumentation.checkpoint("anchor tail=1 hole=0 outside raw=2 processed=0");
             return null;
         });
     }
