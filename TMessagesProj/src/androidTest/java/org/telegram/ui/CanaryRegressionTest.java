@@ -80,6 +80,7 @@ import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatMessageCell;
+import org.telegram.ui.Components.AnimatedTextView;
 import org.telegram.ui.Components.ChatAvatarContainer;
 import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.EmojiView;
@@ -90,6 +91,7 @@ import org.telegram.ui.Components.PopupSwipeBackLayout;
 import org.telegram.ui.Components.VideoCompressButton;
 import org.telegram.ui.Components.VideoPlayer;
 import org.telegram.ui.Components.VideoTimelinePlayView;
+import org.telegram.ui.Components.glass.GlassTabView;
 import org.telegram.ui.LauncherIconController.LauncherIcon;
 import org.telegram.ui.iv.RichEditor;
 import org.telegram.ui.iv.RichEditorListView;
@@ -113,7 +115,11 @@ import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import tw.nekomimi.nekogram.settings.NekoChatSettingsActivity;
 import tw.nekomimi.nekogram.ui.BottomBuilder;
+import tw.nekomimi.nekogram.ui.cells.AvatarCornersPreviewCell;
+import tw.nekomimi.nekogram.ui.cells.StickerShapePreviewCell;
+import tw.nekomimi.nekogram.ui.cells.StickerSizePreviewMessagesCell;
 import xyz.nextalone.nagram.NaConfig;
 
 public class CanaryRegressionTest {
@@ -949,7 +955,23 @@ public class CanaryRegressionTest {
                         boolean containsEditLabel = text.toString().contains(LocaleController.getString(R.string.EditedMessage));
                         String data = "primaryEditDate=" + byEditDate + " icon=" + icon + " spans=" + spans + " label=" + containsEditLabel;
                         instrumentation.checkpoint(data);
-                        if (spans != (icon ? 1 : 0)) mismatches.add(data);
+                        if (spans != (icon ? 1 : 0) || icon && containsEditLabel) mismatches.add(data);
+                        if (byEditDate) {
+                            int now = (int) (System.currentTimeMillis() / 1000L);
+                            String sent = LocaleController.getInstance().getFormatterDay().format(edited.messageOwner.date * 1000L);
+                            for (int when : new int[]{now, now - 86400, now - 10 * 86400, edited.messageOwner.edit_date}) {
+                                String expected = icon ? LocaleController.formatDateAudio(when, true) : LocaleController.formatPmEditedDate(when);
+                                assertFalse(expected.equals("LOC_ERR"));
+                                Spanned regular = (Spanned) timestamp.invoke(null, edited, edited, true, false, false, false, 0, when);
+                                Spanned deleted = (Spanned) timestamp.invoke(null, edited, edited, true, true, false, false, 0, when);
+                                Spanned unedited = (Spanned) timestamp.invoke(null, edited, edited, false, true, false, false, 0, when);
+                                assertTrue(regular.toString().endsWith(expected + "  " + sent));
+                                assertTrue(deleted.toString().endsWith("  " + regular));
+                                int deletionSpans = unedited.getSpans(0, unedited.length(), ColoredImageSpan.class).length;
+                                assertEquals(deletionSpans + (icon ? 1 : 0), deleted.getSpans(0, deleted.length(), ColoredImageSpan.class).length);
+                            }
+                            instrumentation.checkpoint("edit date icon=" + icon + " dates=4 regular+deleted sent time retained");
+                        }
                     }
                 }
                 assertTrue(mismatches.toString(), mismatches.isEmpty());
@@ -1225,6 +1247,192 @@ public class CanaryRegressionTest {
             return null;
         });
         assertTrue(label, settled.await(11, TimeUnit.SECONDS));
+    }
+
+    private static float[] sliderTextSizes(ViewGroup slider, int labelRow) {
+        ViewGroup header = (ViewGroup) slider.getChildAt(0);
+        ViewGroup labels = (ViewGroup) slider.getChildAt(labelRow);
+        return new float[]{((TextView) header.getChildAt(0)).getTextSize(),
+                ((TextView) labels.getChildAt(0)).getTextSize(), ((TextView) labels.getChildAt(1)).getTextSize()};
+    }
+
+    @Test
+    public void stickerSizeAndAvatarSlidersUseConsistentTextSizesAtReducedScale() throws Exception {
+        onUi(() -> {
+            Theme.createChatResources(activity, false);
+            NekoChatSettingsActivity chat = new NekoChatSettingsActivity();
+            Class<?> type = Class.forName(NekoChatSettingsActivity.class.getName() + "$StickerSizeCell");
+            var constructor = type.getDeclaredConstructor(NekoChatSettingsActivity.class, Context.class);
+            constructor.setAccessible(true);
+            for (float scale : new float[]{1f, 0.8f}) {
+                Configuration config = new Configuration(activity.getResources().getConfiguration());
+                config.fontScale = scale;
+                Context context = activity.createConfigurationContext(config);
+                AvatarCornersPreviewCell avatar = new AvatarCornersPreviewCell(context, null);
+                float[] reference = sliderTextSizes((ViewGroup) avatar.getChildAt(0), 2);
+                float[] sticker = sliderTextSizes((ViewGroup) constructor.newInstance(chat, context), 1);
+                instrumentation.checkpoint("slider scale=" + scale + " appearance=" + Arrays.toString(reference) + " chat=" + Arrays.toString(sticker));
+                for (int i = 0; i < reference.length; i++) assertEquals(reference[i], sticker[i], 0.5f);
+            }
+            return null;
+        });
+    }
+
+    @Test
+    public void slowModeCountdownIsCenteredWithinTheSeparateInputButton() throws Exception {
+        onUi(() -> {
+            Class<?> type = Class.forName("org.telegram.ui.Components.ChatActivityEnterView$SlowModeBtn");
+            var constructor = type.getDeclaredConstructor(Context.class);
+            constructor.setAccessible(true);
+            FrameLayout button = (FrameLayout) constructor.newInstance(activity);
+            int width = AndroidUtilities.dp(74), height = AndroidUtilities.dp(44), pad = AndroidUtilities.dp(14);
+            button.setPadding(pad, 0, pad, 0);
+            Method premium = type.getDeclaredMethod("setPremiumMode", boolean.class);
+            Method style = type.getDeclaredMethod("setIOSInputStyle", boolean.class);
+            Method text = type.getDeclaredMethod("setText", CharSequence.class);
+            Method size = type.getDeclaredMethod("setTextSize", int.class);
+            Method gravity = type.getDeclaredMethod("setGravity", int.class);
+            for (Method method : new Method[]{premium, style, text, size, gravity}) method.setAccessible(true);
+            premium.invoke(button, true);
+            size.invoke(button, 16);
+            gravity.invoke(button, android.view.Gravity.RIGHT | android.view.Gravity.CENTER_VERTICAL);
+            text.invoke(button, "0:05");
+            button.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                    View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+            button.layout(0, 0, width, height);
+            for (boolean separate : new boolean[]{false, true}) {
+                style.invoke(button, separate);
+                Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                try {
+                    button.draw(new Canvas(bitmap));
+                    int left = 0, right = 0;
+                    while (left < width && (bitmap.getPixel(left, height / 2) >>> 24) < 128) left++;
+                    while (right < width && (bitmap.getPixel(width - 1 - right, height / 2) >>> 24) < 128) right++;
+                    instrumentation.checkpoint("slow mode separate=" + separate + " width=" + width + " left=" + left + " right=" + right);
+                    assertTrue(left + right < width / 2);
+                    if (separate) {
+                        assertTrue(left > 0 && right > 0);
+                        assertTrue(Math.abs(left - right) <= AndroidUtilities.dp(1) + 1);
+                    }
+                } finally {
+                    bitmap.recycle();
+                }
+            }
+            return null;
+        });
+    }
+
+    private static int[] tabPixels(View tab) throws Exception {
+        Rect area = onUi(() -> {
+            int[] pos = new int[2];
+            tab.getLocationInWindow(pos);
+            return new Rect(pos[0], pos[1], pos[0] + tab.getWidth(), pos[1] + tab.getHeight());
+        });
+        Bitmap pixels = Bitmap.createBitmap(area.width(), area.height(), Bitmap.Config.ARGB_8888);
+        try {
+            CompletableFuture<Integer> status = new CompletableFuture<>();
+            PixelCopy.request(activity.getWindow(), area, pixels, status::complete, new Handler(activity.getMainLooper()));
+            assertEquals(Integer.valueOf(PixelCopy.SUCCESS), status.get(5, TimeUnit.SECONDS));
+            int[] sample = new int[pixels.getWidth() * pixels.getHeight()];
+            pixels.getPixels(sample, 0, pixels.getWidth(), 0, 0, pixels.getWidth(), pixels.getHeight());
+            return sample;
+        } finally {
+            pixels.recycle();
+        }
+    }
+
+    @Test
+    public void changingANonzeroTabCounterRepaintsWithoutAnUnrelatedInvalidation() throws Exception {
+        int[] draws = {0};
+        GlassTabView tab = onUi(() -> {
+            GlassTabView view = new GlassTabView(activity) {
+                @Override protected void dispatchDraw(Canvas canvas) {
+                    super.dispatchDraw(canvas);
+                    draws[0]++;
+                }
+            };
+            view.setBackgroundColor(0xff343434);
+            view.setCounter("1", false, false);
+            activity.addContentView(view, new FrameLayout.LayoutParams(AndroidUtilities.dp(80), AndroidUtilities.dp(48), android.view.Gravity.CENTER));
+            return view;
+        });
+        try {
+            awaitStableFrames("initial tab counter", () -> tab.isShown() && draws[0] > 0);
+            int[] initial = tabPixels(tab);
+            CountDownLatch finished = new CountDownLatch(1);
+            int start = onUi(() -> {
+                var counter = (AnimatedTextView.AnimatedTextDrawable) field(GlassTabView.class, "counter").get(tab);
+                counter.setOnAnimationFinishListener(finished::countDown);
+                tab.setCounter("7", false, true);
+                return draws[0];
+            });
+            assertTrue("counter animation finished", finished.await(6, TimeUnit.SECONDS));
+            awaitStableFrames("settled counter", tab::isShown);
+            int[] settled = tabPixels(tab);
+            int end = onUi(() -> {
+                tab.invalidate();
+                return draws[0];
+            });
+            awaitStableFrames("forced redraw control", () -> draws[0] > end);
+            int[] forced = tabPixels(tab);
+            instrumentation.checkpoint("counter 1->7 draws=" + (end - start) + " unchanged=" + Arrays.equals(initial, settled)
+                    + " stableAfterRedraw=" + Arrays.equals(settled, forced));
+            assertFalse("control must distinguish 1 from 7", Arrays.equals(initial, forced));
+            assertTrue("settled counter differs after explicit invalidation", Arrays.equals(settled, forced));
+        } finally {
+            onUi(() -> { AndroidUtilities.removeFromParent(tab); return null; });
+        }
+    }
+
+    @Test
+    public void stickerPreviewShowsTheSelectedShapeWithAnOpaqueControl() throws Exception {
+        onUi(() -> {
+            Theme.createChatResources(activity, false);
+            int saved = NaConfig.INSTANCE.getStickerShape().Int();
+            BaseFragment page = blankPage();
+            INavigationLayout nav = attachStack(page);
+            try {
+                StickerSizePreviewMessagesCell preview = new StickerSizePreviewMessagesCell(activity, page);
+                ((FrameLayout) page.getFragmentView()).addView(preview);
+                StickerShapePreviewCell options = new StickerShapePreviewCell(activity, preview::invalidate);
+                ChatMessageCell sticker = (ChatMessageCell) preview.getChildAt(0);
+                assertTrue(sticker.isAttachedToWindow());
+                assertTrue(sticker.getMessageObject().isAnyKindOfSticker());
+                int side = AndroidUtilities.dp(120);
+                Bitmap opaque = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+                opaque.eraseColor(0xff3399ff);
+                ImageReceiver control = new ImageReceiver(sticker);
+                control.setImageBitmap(opaque);
+                int[] sampleCorners = new int[3], controlCorners = new int[3];
+                for (int shape : new int[]{0, 1, 2}) {
+                    assertTrue(options.getChildAt(shape).performClick());
+                    assertEquals(shape, NaConfig.INSTANCE.getStickerShape().Int());
+                    ImageReceiver sample = sticker.getPhotoImage();
+                    int[] radii = sample.getRoundRadius().clone();
+                    control.setRoundRadius(radii);
+                    for (ImageReceiver image : new ImageReceiver[]{sample, control}) {
+                        image.setImageCoords(0, 0, side, side);
+                        Bitmap frame = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
+                        try {
+                            assertTrue(image.draw(new Canvas(frame)));
+                            assertTrue((frame.getPixel(side / 2, side / 2) >>> 24) > 0);
+                            (image == sample ? sampleCorners : controlCorners)[shape] = frame.getPixel(1, 1) >>> 24;
+                        } finally {
+                            frame.recycle();
+                        }
+                    }
+                    instrumentation.checkpoint("sticker shape=" + shape + " radii=" + Arrays.toString(radii)
+                            + " corner=" + sampleCorners[shape] + " opaqueControl=" + controlCorners[shape]);
+                }
+                assertEquals(255, controlCorners[0]);
+                assertEquals(0, controlCorners[1]);
+                assertTrue("the example must show the difference between square and rounded", sampleCorners[0] > sampleCorners[1]);
+            } finally {
+                NaConfig.INSTANCE.getStickerShape().setConfigInt(saved);
+                removeStack(nav);
+            }
+            return null;
+        });
     }
 
     private static int[] sheetSamples(BottomSheet sheet, View backdrop, int color) throws Exception {
