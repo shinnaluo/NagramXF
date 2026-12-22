@@ -22634,7 +22634,8 @@ public class ChatActivity extends BaseFragment implements
         } else if (currentUser != null) {
             if (currentUser.self) {
                 avatarContainer.setTitle(LocaleController.getString(R.string.SavedMessages));
-            } else if (!MessagesController.isSupportUser(currentUser) && getContactsController().contactsDict.get(currentUser.id) == null && (getContactsController().contactsDict.size() != 0 || !getContactsController().isLoadingContacts())) {
+            } else if (!MessagesController.isSupportUser(currentUser) && !UserObject.isContact(currentUser)
+                    && !getContactsController().contactsDict.containsKey(currentUser.id) && !getContactsController().isLoadingContacts()) {
                 // a spam-marked chat shows the SPAM badge instead of the premium star and emoji status
                 final boolean spam = isSpamMarkedDialog();
                 final boolean premium = !spam && getMessagesController().isPremiumUser(currentUser);
@@ -26054,6 +26055,13 @@ public class ChatActivity extends BaseFragment implements
         } else if (id == NotificationCenter.contactsDidLoad) {
             updateTopPanel(true);
             if (!isThreadChat() && avatarContainer != null) {
+                if (currentUser != null && !currentUser.self && chatMode == MODE_DEFAULT) {
+                    TLRPC.User user = getMessagesController().getUser(currentUser.id);
+                    if (user != null) {
+                        currentUser = user;
+                    }
+                    updateTitle(true);
+                }
                 avatarContainer.updateSubtitle();
             }
         } else if (id == NotificationCenter.encryptedChatUpdated) {
