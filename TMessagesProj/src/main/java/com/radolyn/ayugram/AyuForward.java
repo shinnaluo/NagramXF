@@ -442,7 +442,7 @@ public class AyuForward {
             return dispatchParamsSync(params, resolvePhotoUploadTrackingPath(params.photo), targetDialogId, payStars, waitForMessage, waitForUpload);
         }
 
-        return true;
+        return false;
     }
 
     private boolean fallbackToText(MessageObject messageObject, String text, long targetDialogId, boolean notify, int scheduleDate, long payStars) {

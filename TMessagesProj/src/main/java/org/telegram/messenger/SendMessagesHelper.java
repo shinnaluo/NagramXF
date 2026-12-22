@@ -2266,6 +2266,19 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         return chunks;
     }
 
+    public interface ForwardFeedback extends Utilities.Callback2<Integer, String> {
+        void onSkipped(String reason);
+    }
+
+    private void reportForwardResult(Utilities.Callback2<Integer, String> callback, boolean shouldContinue, String reason) {
+        if (!shouldContinue) {
+            notifyForwardChunkFailure(callback, 0, reason);
+        } else if (!TextUtils.isEmpty(reason) && callback instanceof ForwardFeedback feedback) {
+            // Partial results must not trigger the sender's terminal error cleanup.
+            feedback.onSkipped(reason);
+        }
+    }
+
     private void notifyForwardChunkFailure(Utilities.Callback2<Integer, String> onAsyncFailure, int sendError, String failureReason) {
         if (!TextUtils.isEmpty(failureReason)) {
             FileLog.w("AyuForward: " + failureReason);
@@ -2284,8 +2297,8 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (ayuForwardModes.get(index)) {
             AyuForward handler = new AyuForward(currentAccount, replyToTopMsg, 0, null, 0, monoForumPeerId, suggestionParams);
             handler.forwardMessages(chunk, peer, false, hideCaption, notify, scheduleDate, payStars, index, chunks.size(), shouldContinue -> {
+                reportForwardResult(onAsyncFailure, shouldContinue, handler.consumeLastFailureReason());
                 if (!shouldContinue) {
-                    notifyForwardChunkFailure(onAsyncFailure, 0, handler.consumeLastFailureReason());
                     return;
                 }
                 sendMessageSmartChunks(chunks, ayuForwardModes, index + 1, true, peer, forwardFromMyName, hideCaption, notify, scheduleDate, scheduleRepeatPeriod, replyToTopMsg, video_timestamp, payStars, monoForumPeerId, suggestionParams, onAsyncFailure);
@@ -2319,9 +2332,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
         if (hasFullAyuForwardMessages(messages)) {
             AyuForward handler = new AyuForward(currentAccount, replyToTopMsg, 0, null, 0, monoForumPeerId, suggestionParams);
             handler.forwardMessages(messages, peer, false, hideCaption, notify, scheduleDate, payStars, shouldContinue -> {
-                if (!shouldContinue) {
-                    notifyForwardChunkFailure(onAsyncFailure, 0, handler.consumeLastFailureReason());
-                }
+                reportForwardResult(onAsyncFailure, shouldContinue, handler.consumeLastFailureReason());
             });
             return 0;
         }

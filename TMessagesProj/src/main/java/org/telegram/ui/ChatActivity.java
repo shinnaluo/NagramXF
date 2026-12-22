@@ -224,6 +224,7 @@ import org.telegram.messenger.R;
 import org.telegram.messenger.RichMessageLayout;
 import org.telegram.messenger.RichQuote;
 import org.telegram.messenger.SecretChatHelper;
+import org.telegram.messenger.SavedMessagesController;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.SharedConfig;
 import org.telegram.messenger.SvgHelper;
@@ -16766,16 +16767,52 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
-    private void forwardMessages(ArrayList<MessageObject> arrayList, boolean fromMyName, boolean hideCaption, boolean notify, int scheduleDate, long did, long payStars) {
+    private int forwardMessages(ArrayList<MessageObject> arrayList, boolean fromMyName, boolean hideCaption, boolean notify, int scheduleDate, long did, long payStars) {
         if (arrayList == null || arrayList.isEmpty()) {
-            return;
+            return 0;
         }
         final long targetDid = did == 0 ? dialog_id : did;
-        getSendMessagesHelper().sendMessage(arrayList, targetDid, fromMyName, hideCaption, notify, scheduleDate, 0, getThreadMessage(), -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
+        return getSendMessagesHelper().sendMessage(arrayList, targetDid, fromMyName, hideCaption, notify, scheduleDate, 0,
+                getThreadMessage(), -1, payStars, getSendMonoForumPeerId(), getSendMessageSuggestionParams(),
+                targetDid == getUserConfig().getClientUserId() ? savedMessagesFeedback : null);
     }
 
     public void forwardMessagesExternally(ArrayList<MessageObject> arrayList, long did, boolean fromMyName, boolean hideCaption, boolean notify, int scheduleDate) {
         forwardMessages(arrayList, fromMyName, hideCaption, notify, scheduleDate, did, 0);
+    }
+
+    private final SendMessagesHelper.ForwardFeedback savedMessagesFeedback = new SendMessagesHelper.ForwardFeedback() {
+        @Override
+        public void run(Integer error, String reason) {
+            if (isFinished || getParentActivity() == null) return;
+            if (error != 0) {
+                AlertsCreator.showSendMediaAlert(error, ChatActivity.this, themeDelegate);
+            } else if (!TextUtils.isEmpty(reason)) {
+                onSkipped(reason);
+            }
+        }
+
+        @Override
+        public void onSkipped(String reason) {
+            if (!isFinished && BulletinFactory.canShowBulletin(ChatActivity.this)) {
+                BulletinFactory.of(ChatActivity.this).createErrorBulletin(reason, themeDelegate).show();
+            }
+        }
+    };
+
+    private Bulletin showSavingMessages(int result) {
+        if (result != 0) {
+            AlertsCreator.showSendMediaAlert(result, this, themeDelegate);
+            return null;
+        }
+        // Queuing a task does not confirm that anything reached Saved Messages.
+        return BulletinFactory.of(this).createSimpleBulletin(R.raw.forward, getString(R.string.ForceForwardStatusStarting),
+                getString(R.string.SavedMessages), SavedMessagesController::openSavedMessages).show();
+    }
+
+    private void saveToSavedMessages(ArrayList<MessageObject> messages) {
+        if (messages == null || messages.isEmpty()) return;
+        showSavingMessages(forwardMessages(messages, false, false, true, 0, getUserConfig().getClientUserId(), 0));
     }
 
     public boolean shouldShowImport() {
@@ -39224,6 +39261,9 @@ public class ChatActivity extends BaseFragment implements
 
                 messagePreviewParams = null;
                 hideFieldPanel(false);
+                final boolean savingInBackground = dids.size() == 1 && dids.get(0).dialogId == getUserConfig().getClientUserId()
+                        && (AyuForward.isFullAyuForwardsNeeded(fmessages) || AyuForward.isAyuForwardNeeded(fmessages));
+                int forwardResult = 0;
                 for (int a = 0; a < dids.size(); a++) {
                     final long did = dids.get(a).dialogId;
                     final Long price = prices == null ? (Long) 0L : prices.get(did);
@@ -39234,7 +39274,7 @@ public class ChatActivity extends BaseFragment implements
                         params.payStars = price == null ? 0 : price;
                         getSendMessagesHelper().sendMessage(params);
                     }
-                    forwardMessages(fmessages, noForwardQuote, noForwardCaption, notify, scheduleDate, did, price == null ? 0 : price);
+                    forwardResult = forwardMessages(fmessages, noForwardQuote, noForwardCaption, notify, scheduleDate, did, price == null ? 0 : price);
                     // getSendMessagesHelper().sendMessage(fmessages, did, false, false, notify, scheduleDate, scheduleRepeatPeriod, null, -1, price == null ? 0 : price, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
                     if (message != null && NekoConfig.sendCommentAfterForward.Bool()) {
                         final SendMessagesHelper.SendMessageParams params = SendMessagesHelper.SendMessageParams.of(message.toString(), did, null, null, null, true, null, null, null, notify, scheduleDate, scheduleRepeatPeriod, null, false);
@@ -39246,6 +39286,10 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 fragment.finishFragment();
+                if (savingInBackground) {
+                    showSavingMessages(forwardResult);
+                    return;
+                }
                 createUndoView();
                 if (undoView != null) {
                     if (dids.size() == 1) {
@@ -44253,7 +44297,13 @@ public class ChatActivity extends BaseFragment implements
                 arrayList.add(messageObject);
             }
 
-            final boolean isSavedMessages = did == UserConfig.getInstance(UserConfig.selectedAccount).clientUserId;
+            final boolean isSavedMessages = did == getUserConfig().getClientUserId();
+            if (isSavedMessages && (AyuForward.isFullAyuForwardsNeeded(arrayList) || AyuForward.isAyuForwardNeeded(arrayList))) {
+                int result = getSendMessagesHelper().sendMessage(arrayList, did, false, false,
+                        !AyuGhostController.getInstance(currentAccount).isSendWithoutSound(), 0, 0, null, -1, 0,
+                        getSendMonoForumPeerId(), getSendMessageSuggestionParams(), savedMessagesFeedback);
+                return showSavingMessages(result);
+            }
             final ArrayList<MessageObject> finalArrayList = arrayList;
             Runnable delayedRunnalble = () -> {
                 int result = SendMessagesHelper.getInstance(currentAccount).sendMessage(finalArrayList, did, false, false, !AyuGhostController.getInstance(UserConfig.selectedAccount).isSendWithoutSound(), 0, 0, null, -1, 0, getSendMonoForumPeerId(), getSendMessageSuggestionParams());
@@ -49912,9 +49962,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             }
         } else if (id == nkbtn_savemessage) {
-            ArrayList<MessageObject> messages = getSelectedMessages();
-            forwardMessages(messages, false, false, true, 0, UserConfig.getInstance(currentAccount).getClientUserId(), 0);
-            undoView.showWithAction(getUserConfig().getClientUserId(), UndoView.ACTION_FWD_MESSAGES, messages.size());
+            saveToSavedMessages(getSelectedMessages());
         } else if (id == nkbtn_hide) {
             ArrayList<MessageObject> messages = getSelectedMessages();
             for (MessageObject message : messages) {
@@ -50173,8 +50221,7 @@ public class ChatActivity extends BaseFragment implements
                 } else {
                     messages.add(selectedObject);
                 }
-                forwardMessages(messages, false, false, true, 0, getUserConfig().getClientUserId(), 0);
-                undoView.showWithAction(getUserConfig().getClientUserId(), UndoView.ACTION_FWD_MESSAGES, messages.size());
+                saveToSavedMessages(messages);
                 break;
             }
             case nkbtn_bookmark: {
