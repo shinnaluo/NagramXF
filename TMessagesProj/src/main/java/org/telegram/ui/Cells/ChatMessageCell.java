@@ -15256,7 +15256,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             hasMiniProgress = fileExists ? 1 : 2;
             fileExists = true;
         }
-        if (currentMessageObject.isSendError() || TextUtils.isEmpty(fileName) && (currentMessageObject.isAnyKindOfSticker() || !currentMessageObject.isSending() && !currentMessageObject.isEditing())) {
+        // An article edit updates its blocks, not a file tracked by the cell's download button.
+        if (currentMessageObject.isSendError() || TextUtils.isEmpty(fileName) && (
+                currentMessageObject.isAnyKindOfSticker() ||
+                !currentMessageObject.isSending() && (!currentMessageObject.isEditing() || currentMessageObject.type == MessageObject.TYPE_ARTICLE))) {
             radialProgress.setIcon(MediaActionDrawable.ICON_NONE, ifSame, false);
             radialProgress.setMiniIcon(MediaActionDrawable.ICON_NONE, ifSame, false);
             videoRadialProgress.setIcon(MediaActionDrawable.ICON_NONE, ifSame, false);
