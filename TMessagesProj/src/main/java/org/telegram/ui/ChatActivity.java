@@ -16630,7 +16630,8 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private boolean canUseForwardAction(MessageObject messageObject) {
-        if (chatMode == MODE_SCHEDULED || messageObject == null) {
+        if (chatMode == MODE_SCHEDULED || messageObject == null || messageObject.messageOwner == null
+                || messageObject.messageOwner.action instanceof TLRPC.TL_messageActionPinMessage) {
             return false;
         }
         return messageObject.canForwardMessage() || shouldUseAyuForward(messageObject);
@@ -22525,6 +22526,22 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    private boolean canSelectPinNotice(MessageObject message) {
+        return message != null && message.messageOwner instanceof TLRPC.TL_messageService
+                && message.messageOwner.action instanceof TLRPC.TL_messageActionPinMessage
+                && message.getId() > 0 && message.getDialogId() == dialog_id && !message.isAyuDeleted() && !message.isEphemeral()
+                && chatMode == MODE_DEFAULT && !isReport() && !isInsideContainer && !inPreviewMode
+                && ChatObject.isMegagroup(currentChat) && ChatObject.isInChat(currentChat)
+                && (threadMessageObjects == null || !threadMessageObjects.contains(message))
+                && message.canDeleteMessage(false, currentChat);
+    }
+
+    private void updatePinSelection(ChatActionCell cell) {
+        MessageObject message = cell.getMessageObject();
+        boolean visible = actionBar != null && actionBar.isActionModeShowed() && canSelectPinNotice(message);
+        cell.setPinSelection(visible, visible && selectedMessagesIds[0].indexOfKey(message.getId()) >= 0);
+    }
+
     private void processRowSelect(View view, boolean outside, float touchX, float touchY) {
         MessageObject message = null;
         if (view instanceof ChatMessageCell) {
@@ -22540,7 +22557,10 @@ public class ChatActivity extends BaseFragment implements
         if (message != null && message.isAnyGift()) {
             return;
         }
-        if (type < MESSAGE_TYPE_MEDIA || type == MESSAGE_TYPE_SEND_ERROR_TEXT || type == MessageObject.TYPE_SUGGEST_PHOTO || message != null && (message.type == MessageObject.TYPE_JOINED_CHANNEL || message.type == MessageObject.TYPE_GIFT_STARS) || (message != null && message.isWallpaperAction())) {
+        if (type < MESSAGE_TYPE_MEDIA && !(type == MESSAGE_TYPE_SERVICE && canSelectPinNotice(message))) {
+            return;
+        }
+        if (type == MESSAGE_TYPE_SEND_ERROR_TEXT || type == MessageObject.TYPE_SUGGEST_PHOTO || message != null && (message.type == MessageObject.TYPE_JOINED_CHANNEL || message.type == MessageObject.TYPE_GIFT_STARS) || (message != null && message.isWallpaperAction())) {
             return;
         }
         if (message != null && (message.isSponsored() || message.isEphemeral())) {
@@ -39785,6 +39805,7 @@ public class ChatActivity extends BaseFragment implements
                 if (!suppressUpdateMessageObject) {
                     cell.setMessageObject(cell.getMessageObject());
                 }
+                updatePinSelection(cell);
                 cell.setSpoilersSuppressed(chatListView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE);
             }
         }
@@ -43000,6 +43021,7 @@ public class ChatActivity extends BaseFragment implements
                     final boolean force = actionCell.firstInChat != firstInChat;
                     actionCell.firstInChat = firstInChat;
                     actionCell.setMessageObject(message, force);
+                    updatePinSelection(actionCell);
                     actionCell.setAlpha(1.0f);
                     actionCell.setShowTopic(true);
                     actionCell.setSpoilersSuppressed(chatListView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE);
@@ -43207,6 +43229,7 @@ public class ChatActivity extends BaseFragment implements
                 }
             } else if (holder.itemView instanceof ChatActionCell) {
                 final ChatActionCell actionCell = (ChatActionCell) holder.itemView;
+                updatePinSelection(actionCell);
                 actionCell.isAllChats = isAllChats();
                 actionCell.isSideMenued = isSideMenued();
                 actionCell.isSideMenuEnabled = isSideMenuEnabled();
