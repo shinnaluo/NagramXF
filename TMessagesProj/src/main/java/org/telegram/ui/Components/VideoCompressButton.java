@@ -100,8 +100,12 @@ public class VideoCompressButton extends View {
 
     public void setPhotoState(boolean highQuality) {
         this.disabled = false;
+        setClickable(true);
+        setEnabled(true);
+        setAlpha(1f);
         textDrawable.setText(highQuality ? "HD" : "SD");
         sizeTextDrawable.setText("", false);
+        invalidate();
     }
 
     @Override

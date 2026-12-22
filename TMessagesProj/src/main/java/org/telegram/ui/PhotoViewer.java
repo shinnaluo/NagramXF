@@ -7949,7 +7949,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         compressItem.setTag(1);
         compressItem.setBackground(Theme.createInsetRoundRectDrawable(0x10FFFFFF, dp(22), dp(4), dp(6)));
 
-        selectedCompression = selectCompression();
+        selectedCompression = selectCompression(originalSize, compressionsCount);
         compressItem.setState(videoConvertSupported && compressionsCount > 1, muteVideo, Math.min(resultWidth, resultHeight));
         compressItem.setContentDescription(getString("AccDescrVideoQuality", R.string.AccDescrVideoQuality));
         itemsLayout.addView(compressItem, LayoutHelper.createLinear(48, 48));
@@ -8392,7 +8392,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void sendPressed(boolean notify, int scheduleDate, int scheduleRepeatPeriod, boolean replace, boolean forceDocument, boolean confirmed) {
-        if (isCaptionOpen()) {
+        if (currentLoadingVideoRunnable != null || isCaptionOpen()) {
             return;
         }
         if (placeProvider != null && !doneButtonPressed) {
@@ -8509,7 +8509,6 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     return;
                 }
             }
-            doneButtonPressed = true;
             if (videoEditedInfo != null) {
                 long sizeToCheck = (long) (videoEditedInfo.estimatedSize * 0.9f);
                 if ((sizeToCheck > FileLoader.DEFAULT_MAX_FILE_SIZE && !UserConfig.getInstance(currentAccount).isPremium()) || sizeToCheck > FileLoader.DEFAULT_MAX_FILE_SIZE_PREMIUM) {
@@ -8520,6 +8519,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     return;
                 }
             }
+            doneButtonPressed = true;
             if (!replace) {
                 if (sendPhotoType == SELECT_TYPE_STICKER) {
                     Object object = imagesArrLocals.get(currentIndex);
@@ -10225,6 +10225,13 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private VideoEditedInfo getCurrentVideoEditedInfo() {
+        if (currentLoadingVideoRunnable != null) {
+            // A quick swipe or close should keep this entry's last edits, not another video's dimensions.
+            if (currentIndex >= 0 && currentIndex < imagesArrLocals.size() && imagesArrLocals.get(currentIndex) instanceof MediaController.MediaEditState entry) {
+                return entry.editedInfo;
+            }
+            return null;
+        }
         if (!isCurrentVideo && hasAnimatedMediaEntities() && centerImage.getBitmapWidth() > 0) {
             float maxSize = 854;
             if (sendPhotoType == SELECT_TYPE_AVATAR) {
@@ -10288,7 +10295,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             videoEditedInfo.avatarStartTime = 0;
             return videoEditedInfo;
         }
-        if (!isCurrentVideo || currentPlayingVideoFile == null && currentPlayingVideoQualityFiles == null || compressionsCount == 0) {
+        if (!isCurrentVideo || currentPlayingVideoFile == null && currentPlayingVideoQualityFiles == null || compressionsCount <= 0) {
             return null;
         }
         VideoEditedInfo videoEditedInfo = new VideoEditedInfo();
@@ -15525,6 +15532,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             if (index < 0 || index >= imagesArrLocals.size()) {
                 return;
             }
+            cancelLoadingVideoInfo();
             menuItem.hideSubItem(gallery_menu_translate);
             menuItem.hideSubItem(gallery_menu_hide_translation);
             Object object = imagesArrLocals.get(index);
@@ -15677,6 +15685,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         animateCaption = false;
                     }
                     isCurrentVideo = false;
+                    muteVideo = false;
                     if (object instanceof MediaController.PhotoEntry && !((MediaController.PhotoEntry) object).isVideo) {
                         final MediaController.PhotoEntry entry = (MediaController.PhotoEntry) object;
                         if (!entry.isVideo && sendPhotoType != SELECT_TYPE_STICKER && sendPhotoType != SELECT_TYPE_QR && (currentIndex == index ? getCurrentVideoEditedInfo() : entry.editedInfo) == null) {
@@ -19302,6 +19311,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (parentActivity == null || windowView == null) {
             return;
         }
+        cancelLoadingVideoInfo();
         restoreViewerOrientation();
         if (pipSession != null) {
             final PipSession session = pipSession;
@@ -19337,6 +19347,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private void onPhotoClosed(PlaceProviderObject object) {
+        cancelLoadingVideoInfo();
         if (doneButtonPressed) {
             releasePlayer(true);
         }
@@ -21771,7 +21782,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private long avatarStartTime;
     private float avatarStartProgress;
 
-    private Runnable currentLoadingVideoRunnable;
+    private volatile Runnable currentLoadingVideoRunnable;
     private MessageObject videoPreviewMessageObject;
     private boolean tryStartRequestPreviewOnFinish;
     private boolean loadInitialVideo;
@@ -22031,7 +22042,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         if (actionBar == null) {
             return;
         }
-        if (compressionsCount == 0) {
+        if (compressionsCount <= 0) {
             actionBarContainer.setSubtitle(null);
             return;
         }
@@ -22172,7 +22183,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         containerView.invalidate();
     }
 
-    private Size calculateResultVideoSize() {
+    private static Size calculateResultVideoSize(int originalWidth, int originalHeight, int compressionsCount, int selectedCompression) {
         if (compressionsCount == 1) {
             return new Size(originalWidth, originalHeight);
         }
@@ -22215,9 +22226,9 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return new Size(resultWidth, resultHeight);
     }
 
-    private void prepareRealEncoderBitrate() {
-        if (bitrate != 0 && sendPhotoType != SELECT_TYPE_AVATAR) {
-            Size resultSize = calculateResultVideoSize();
+    private static void prepareRealEncoderBitrate(int originalWidth, int originalHeight, int originalBitrate, int count, int compression) {
+        if (originalBitrate != 0) {
+            Size resultSize = calculateResultVideoSize(originalWidth, originalHeight, count, compression);
             if (resultSize.getWidth() == originalWidth && resultSize.getHeight() == originalHeight) {
                 MediaController.extractRealEncoderBitrate(resultSize.getWidth(), resultSize.getHeight(), originalBitrate, false);
             } else {
@@ -22246,7 +22257,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             resultWidth = Math.round(originalWidth * scale / 2) * 2;
             resultHeight = Math.round(originalHeight * scale / 2) * 2;
         } else {
-            Size resultSize = calculateResultVideoSize();
+            Size resultSize = calculateResultVideoSize(originalWidth, originalHeight, compressionsCount, selectedCompression);
             resultWidth = resultSize.getWidth();
             resultHeight = resultSize.getHeight();
         }
@@ -22389,20 +22400,32 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return new ByteArrayInputStream(output, 0, outPos);
     }
 
-    private void processOpenVideo(final String videoPath, long videoPathOffset, boolean muted, float start, float end, final int compressQuality, long livePhotoTimestampUs) {
+    private void cancelLoadingVideoInfo() {
         if (currentLoadingVideoRunnable != null) {
             Utilities.globalQueue.cancelRunnable(currentLoadingVideoRunnable);
-            currentLoadingVideoRunnable = null;
+            finishLoadingVideoInfo();
         }
+    }
+
+    private void finishLoadingVideoInfo() {
+        currentLoadingVideoRunnable = null;
+        pickerViewSendButton.setLoading(false, 0);
+        pickerViewSendButton.setEnabled(true);
+    }
+
+    private void processOpenVideo(final String videoPath, long videoPathOffset, boolean muted, float start, float end, final int compressQuality, long livePhotoTimestampUs) {
         videoTimelineView.setVideoPath(videoPath, videoPathOffset, start, end, livePhotoTimestampUs);
         videoPreviewMessageObject = null;
-        muteVideo = muted || sendPhotoType == SELECT_TYPE_AVATAR;
+        final boolean avatar = sendPhotoType == SELECT_TYPE_AVATAR;
+        muteVideo = muted || avatar;
 
         compressionsCount = -1;
+        videoConvertSupported = false;
         rotationValue = 0;
         videoFramerate = 25;
-        File file = new File(videoPath);
-        originalSize = file.length();
+        compressItem.setState(false, muteVideo, 0);
+        pickerViewSendButton.setEnabled(false);
+        pickerViewSendButton.setLoading(true, ChatActivityEnterView.SendButton.INFINITE_LOADING);
 
         Utilities.globalQueue.postRunnable(currentLoadingVideoRunnable = new Runnable() {
             @Override
@@ -22410,32 +22433,52 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 if (currentLoadingVideoRunnable != this) {
                     return;
                 }
-                int videoBitrate = MediaController.getVideoBitrate(videoPath);
-                int[] params = new int[AnimatedFileInfo.PARAM_NUM_COUNT];
+                try {
+                    loadMetadata();
+                } catch (RuntimeException e) {
+                    FileLog.e(e);
+                    AndroidUtilities.runOnUIThread(() -> {
+                        if (this != currentLoadingVideoRunnable) return;
+                        compressionsCount = 0;
+                        finishLoadingVideoInfo();
+                        updateVideoInfo();
+                        updateMuteButton();
+                    });
+                }
+            }
+
+            private void loadMetadata() {
+                // Do not publish partial dimensions or bitrate before the owning preview is checked on the UI thread.
+                final long size = new File(videoPath).length();
+                final int videoBitrate = MediaController.getVideoBitrate(videoPath);
+                final int[] params = new int[AnimatedFileInfo.PARAM_NUM_COUNT];
                 AnimatedFileNative.getVideoInfo(videoPath, params, videoPathOffset);
+                if (this != currentLoadingVideoRunnable) return;
 
                 final boolean hasAudio = params[AnimatedFileInfo.PARAM_NUM_HAS_AUDIO] != 0;
-                videoConvertSupported = params[AnimatedFileInfo.PARAM_NUM_SUPPORTED_VIDEO_CODEC] != 0 &&  (!hasAudio || params[AnimatedFileInfo.PARAM_NUM_SUPPORTED_AUDIO_CODEC] != 0);
-                originalBitrate = bitrate = videoBitrate == -1 ? params[AnimatedFileInfo.PARAM_NUM_BITRATE] : videoBitrate;
-
-                if (videoConvertSupported) {
-                    resultWidth = originalWidth = params[AnimatedFileInfo.PARAM_NUM_WIDTH];
-                    resultHeight = originalHeight = params[AnimatedFileInfo.PARAM_NUM_HEIGHT];
-                    updateCompressionsCount(originalWidth, originalHeight);
-                    selectedCompression = compressQuality == -1 ? selectCompression() : compressQuality;
-                    prepareRealEncoderBitrate();
-                    isH264Video = MediaController.isH264Video(videoPath);
+                final int width = params[AnimatedFileInfo.PARAM_NUM_WIDTH];
+                final int height = params[AnimatedFileInfo.PARAM_NUM_HEIGHT];
+                final boolean supported = width > 0 && height > 0 && params[AnimatedFileInfo.PARAM_NUM_SUPPORTED_VIDEO_CODEC] != 0
+                        && (!hasAudio || params[AnimatedFileInfo.PARAM_NUM_SUPPORTED_AUDIO_CODEC] != 0);
+                final int sourceBitrate = videoBitrate == -1 ? params[AnimatedFileInfo.PARAM_NUM_BITRATE] : videoBitrate;
+                final int count = supported ? compressionLevels(width, height) : 0;
+                final int compression = supported && compressQuality == -1 ? selectCompression(size, count) : compressQuality;
+                if (supported && !avatar) {
+                    prepareRealEncoderBitrate(width, height, sourceBitrate, count, compression);
                 }
-
-                if (currentLoadingVideoRunnable != this) {
-                    return;
-                }
-                Runnable thisFinal = this;
+                final boolean h264 = supported && MediaController.isH264Video(videoPath);
                 AndroidUtilities.runOnUIThread(() -> {
-                    if (parentActivity == null || thisFinal != currentLoadingVideoRunnable) {
+                    if (parentActivity == null || this != currentLoadingVideoRunnable) {
                         return;
                     }
-                    currentLoadingVideoRunnable = null;
+                    originalSize = size;
+                    resultWidth = originalWidth = width;
+                    resultHeight = originalHeight = height;
+                    originalBitrate = bitrate = sourceBitrate;
+                    videoConvertSupported = supported;
+                    isH264Video = h264;
+                    compressionsCount = count;
+                    selectedCompression = compression;
                     audioFramesSize = params[AnimatedFileInfo.PARAM_NUM_AUDIO_FRAME_SIZE];
                     videoDuration = params[AnimatedFileInfo.PARAM_NUM_DURATION];
                     videoFramerate = params[AnimatedFileInfo.PARAM_NUM_FRAMERATE];
@@ -22460,23 +22503,22 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                         if (!centerImageIsLivePhoto) {
                             compressItem.setState(false, muteVideo, Math.min(resultWidth, resultHeight));
                         }
-                        compressionsCount = 0;
                     }
 
                     updateVideoInfo();
                     updateMuteButton();
+                    finishLoadingVideoInfo();
                 });
             }
         });
     }
 
-    private int selectCompression() {
+    private int selectCompression(long originalSize, int compressionsCount) {
         //1GB
         if (originalSize > 1024L * 1024L * 1000L) {
             return compressionsCount - 1;
         }
         SharedPreferences preferences = MessagesController.getGlobalMainSettings();
-        int compressionsCount = this.compressionsCount;
         int maxCompression = 5;
         while (compressionsCount < 8) {
             int selectedCompression = preferences.getInt(String.format(Locale.US, "compress_video_%d", compressionsCount), -1);
@@ -22488,23 +22530,15 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
         return Math.min(maxCompression, Math.round(DownloadController.getInstance(currentAccount).getMaxVideoBitrate() / (100f / compressionsCount)) - 1);
     }
 
-    private void updateCompressionsCount(int h, int w) {
+    private static int compressionLevels(int h, int w) {
         int maxSize = Math.max(h, w);
-        if (maxSize > 3840) {
-            compressionsCount = 7;
-        } else if (maxSize > 2560) {
-            compressionsCount = 6;
-        } else if (maxSize > 1920) {
-            compressionsCount = 5;
-        } else if (maxSize > 1280) {
-            compressionsCount = 4;
-        } else if (maxSize > 854) {
-            compressionsCount = 3;
-        } else if (maxSize > 640) {
-            compressionsCount = 2;
-        } else {
-            compressionsCount = 1;
-        }
+        if (maxSize > 3840) return 7;
+        if (maxSize > 2560) return 6;
+        if (maxSize > 1920) return 5;
+        if (maxSize > 1280) return 4;
+        if (maxSize > 854) return 3;
+        if (maxSize > 640) return 2;
+        return 1;
     }
 
     private void updateAccessibilityOverlayVisibility() {
