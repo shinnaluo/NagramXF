@@ -53183,6 +53183,10 @@ public class ChatActivity extends BaseFragment implements
         if (parentFragment.isReplyChatComment() || parentFragment.isReport()) {
             return false;
         }
+        // The management inbox needs the sidebar button instead of the centered header's avatar.
+        if (ChatObject.isMonoForum(parentFragment.getCurrentChat()) && !parentFragment.isSubscriberSuggestions) {
+            return false;
+        }
         return parentFragment.getChatMode() != ChatActivity.MODE_SEARCH && parentFragment.getChatMode() != ChatActivity.MODE_SAVED;
     }
 
