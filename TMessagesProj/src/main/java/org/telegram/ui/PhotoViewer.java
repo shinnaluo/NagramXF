@@ -19523,7 +19523,10 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private int getVideoFitHeight() {
-        int height = getContainerViewHeight();
+        return limitToMeasuredHeight(getContainerViewHeight());
+    }
+
+    private int limitToMeasuredHeight(int height) {
         if (containerView != null) {
             int measured = containerView.getMeasuredHeight();
             if (measured > 0) {
@@ -19600,7 +19603,12 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     }
 
     private int getContainerViewHeight() {
-        return getContainerViewHeight(currentEditMode);
+        int height = getContainerViewHeight(currentEditMode);
+        // During rotation the display metrics can still include bars outside the photo's actual frame.
+        if (currentEditMode == EDIT_MODE_NONE && !isCurrentVideo && (currentMessageObject != null || sendPhotoType == SELECT_TYPE_NO_SELECT)) {
+            return limitToMeasuredHeight(height);
+        }
+        return height;
     }
 
     private int getContainerViewHeight(int mode) {
