@@ -79,7 +79,9 @@ public final class CanaryInstrumentation extends Instrumentation {
     private static int priority(Description test) {
         if ("videoSeparatorsStayDarkWhileOrdinaryMenusFollowTheme".equals(test.getMethodName())) return 0;
         if ("saveOpensQualityChooserForAutoAndEveryMatchedPreset".equals(test.getMethodName())) return 1;
-        return 2;
+        if ("downloadQualityRowsReturnTheirOwnDocumentsWhenThePlaybackPresetDiffers".equals(test.getMethodName())) return 2;
+        if ("reeditingAnArticleKeepsUncommittedTextLocalAndSurvivesMessageRebind".equals(test.getMethodName())) return 4;
+        return 3;
     }
 
     @Override

@@ -7,7 +7,11 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.pm.ActivityInfo;
+import android.content.pm.PackageManager;
+import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
@@ -20,6 +24,7 @@ import android.text.Layout;
 import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.style.URLSpan;
+import android.util.TypedValue;
 import android.view.Choreographer;
 import android.view.MotionEvent;
 import android.view.View;
@@ -35,12 +40,14 @@ import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.ImageReceiver;
+import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.Utilities;
@@ -48,6 +55,7 @@ import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.tgnet.ConnectionsManager;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_iv;
 import org.telegram.tgnet.tl.TL_update;
 import org.telegram.ui.ActionBar.ActionBar;
 import org.telegram.ui.ActionBar.ActionBarMenu;
@@ -55,6 +63,7 @@ import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatMessageCell;
@@ -66,6 +75,11 @@ import org.telegram.ui.Components.PopupSwipeBackLayout;
 import org.telegram.ui.Components.VideoCompressButton;
 import org.telegram.ui.Components.VideoPlayer;
 import org.telegram.ui.Components.VideoTimelinePlayView;
+import org.telegram.ui.LauncherIconController.LauncherIcon;
+import org.telegram.ui.iv.RichEditor;
+import org.telegram.ui.iv.RichEditorListView;
+import org.telegram.ui.iv.RichTextCell;
+import org.telegram.ui.iv.RichTextStyle;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -233,6 +247,44 @@ public class CanaryRegressionTest {
                 return null;
             });
         }
+    }
+
+    @Test
+    public void downloadQualityRowsReturnTheirOwnDocumentsWhenThePlaybackPresetDiffers() throws Exception {
+        onUi(() -> {
+            int original = NaConfig.INSTANCE.getDefaultHlsVideoQuality().Int();
+            try {
+                NaConfig.INSTANCE.getDefaultHlsVideoQuality().setConfigInt(4);
+                MessageObject message = videoMessage(true);
+                assertTrue(message.hasVideoQualities());
+                assertEquals(720, VideoPlayer.getDefaultSavedQuality(message.videoQualities).p());
+                ArrayList<VideoPlayer.Quality> selected = new ArrayList<>();
+                ChooseDownloadQualityLayout chooser = new ChooseDownloadQualityLayout(activity,
+                        new PopupSwipeBackLayout(activity, null), (owner, quality) -> {
+                            assertEquals(message, owner);
+                            selected.add(quality);
+                        });
+                assertTrue(chooser.update(message));
+                ArrayList<Integer> unseen = new ArrayList<>(Arrays.asList(2160, 1440, 1080, 720, 360));
+                assertEquals(unseen.size(), chooser.buttonsLayout.getChildCount());
+                for (int i = 0; i < chooser.buttonsLayout.getChildCount(); i++) {
+                    ActionBarMenuSubItem item = (ActionBarMenuSubItem) chooser.buttonsLayout.getChildAt(i);
+                    assertTrue(item.performClick());
+                    assertEquals(i + 1, selected.size());
+                    VideoPlayer.Quality quality = selected.get(i);
+                    int height = quality.p();
+                    assertTrue(unseen.remove(Integer.valueOf(height)));
+                    assertTrue(item.getTextView().getText().toString().startsWith(LocaleController.formatString(R.string.QualitySaveIn, height)));
+                    assertEquals(height == 2160, quality.original);
+                    assertEquals(100000L + height, quality.getDownloadDocument().id);
+                    instrumentation.checkpoint("preset=720p selected=" + height + "p document=" + quality.getDownloadDocument().id);
+                }
+                assertTrue(unseen.isEmpty());
+            } finally {
+                NaConfig.INSTANCE.getDefaultHlsVideoQuality().setConfigInt(original);
+            }
+            return null;
+        });
     }
 
     @Test
@@ -648,6 +700,240 @@ public class CanaryRegressionTest {
         author.first_name = "Fixture";
         notice.generatePinMessageText(author, group);
         return notice;
+    }
+
+    private static BaseFragment blankPage() {
+        return new BaseFragment() {
+            @Override public View createView(Context context) {
+                return fragmentView = new FrameLayout(context);
+            }
+        };
+    }
+
+    @Test
+    public void alternateSplashThemesMatchTheirLauncherIconsInDayAndNightMode() throws Exception {
+        onUi(() -> {
+            PackageManager pm = activity.getPackageManager();
+            for (int night : new int[]{Configuration.UI_MODE_NIGHT_NO, Configuration.UI_MODE_NIGHT_YES}) {
+                Configuration config = new Configuration(activity.getResources().getConfiguration());
+                config.uiMode = (config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK) | night;
+                Resources res = activity.createConfigurationContext(config).getResources();
+                for (LauncherIcon icon : LauncherIcon.values()) {
+                    if (icon == LauncherIcon.BRAND) {
+                        assertEquals(0, icon.splashTheme());
+                        continue;
+                    }
+                    ActivityInfo alias = pm.getActivityInfo(icon.getComponentName(activity), PackageManager.MATCH_DISABLED_COMPONENTS);
+                    Resources.Theme theme = res.newTheme();
+                    theme.applyStyle(icon.splashTheme(), true);
+                    TypedValue value = new TypedValue();
+                    assertTrue(theme.resolveAttribute(android.R.attr.windowSplashScreenAnimatedIcon, value, true));
+                    assertEquals(icon.key, res.getResourceEntryName(alias.icon).replaceFirst("_round$", ""), res.getResourceEntryName(value.resourceId));
+                }
+            }
+            assertTrue(LauncherIconController.isEnabled(LauncherIcon.BRAND));
+            try {
+                for (LauncherIcon choice : new LauncherIcon[]{LauncherIcon.COURIER, LauncherIcon.BRAND}) {
+                    LauncherIconController.setIcon(choice);
+                    for (LauncherIcon icon : LauncherIcon.values()) {
+                        assertEquals(icon.key, choice == icon, LauncherIconController.isEnabled(icon));
+                    }
+                    assertNull(field(LauncherIconController.class, "pendingSplashIcon").get(null));
+                    instrumentation.checkpoint("launcher=" + choice + " theme=" + (choice == LauncherIcon.BRAND
+                            ? "manifest" : activity.getResources().getResourceEntryName(choice.splashTheme())));
+                }
+            } finally {
+                if (!LauncherIconController.isEnabled(LauncherIcon.BRAND)) LauncherIconController.setIcon(LauncherIcon.BRAND);
+            }
+            return null;
+        });
+    }
+
+    private static INavigationLayout attachStack(BaseFragment page) {
+        INavigationLayout stack = INavigationLayout.newLayout(activity, false);
+        stack.setFragmentStack(new ArrayList<>());
+        activity.addContentView(stack.getView(), new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        try {
+            assertTrue(stack.addFragmentToStack(page));
+            return stack;
+        } catch (RuntimeException | Error error) {
+            removeStack(stack);
+            throw error;
+        }
+    }
+
+    private static void removeStack(INavigationLayout stack) {
+        try {
+            stack.removeAllFragments();
+        } finally {
+            AndroidUtilities.removeFromParent(stack.getView());
+        }
+    }
+
+    @Test
+    public void changingThemeWhileMovingBetweenTabsKeepsTheIncomingPageAttached() throws Exception {
+        BaseFragment[] pages = new BaseFragment[3];
+        ViewPagerActivity tabs = onUi(() -> new ViewPagerActivity() {
+            @Override protected int getStartPosition() { return 0; }
+            @Override protected int getFragmentsCount() { return pages.length; }
+            @Override protected BaseFragment createBaseFragmentAt(int position) { return pages[position] = blankPage(); }
+        });
+        INavigationLayout stack = onUi(() -> attachStack(tabs));
+        try {
+            awaitStableFrames("first tab laid out", () -> tabs.viewPager.getWidth() > 0 && pages[0].fragmentView.isShown());
+            onUi(() -> {
+                assertTrue(tabs.viewPager.scrollToPosition(1));
+                return null;
+            });
+            awaitStableFrames("normal tab change", () -> tabs.viewPager.getCurrentPosition() == 1);
+            View target = onUi(() -> {
+                assertTrue(pages[1].fragmentView.isShown());
+                assertTrue(tabs.viewPager.scrollToPosition(2));
+                assertEquals(1, tabs.viewPager.getCurrentPosition());
+                View incoming = pages[2].fragmentView;
+                assertNotNull(incoming);
+                assertEquals(tabs.viewPager.getViewPages()[1], incoming.getParent());
+                tabs.clearAllHiddenFragments();
+                instrumentation.checkpoint("tabs current=1 next=2 after clear: hidden=" + (pages[0].fragmentView != null)
+                        + " outgoing=" + (pages[1].fragmentView != null) + " incoming=" + (pages[2].fragmentView != null));
+                assertNull(pages[0].fragmentView);
+                assertNotNull(pages[1].fragmentView);
+                return incoming;
+            });
+            awaitStableFrames("setting tab selected", () -> tabs.viewPager.getCurrentPosition() == 2);
+            onUi(() -> {
+                assertEquals(pages[2], tabs.getCurrentVisibleFragment());
+                instrumentation.checkpoint("tabs selected=2 target attached=" + target.isAttachedToWindow()
+                        + " visible=" + target.isShown() + " root=" + (pages[2].getFragmentView() != null));
+                assertEquals(target, pages[2].getFragmentView());
+                assertEquals(tabs.viewPager.getCurrentView(), target.getParent());
+                assertTrue(target.isShown());
+                tabs.clearAllHiddenFragments();
+                assertNull(pages[1].fragmentView);
+                assertEquals(target, pages[2].getFragmentView());
+                return null;
+            });
+        } finally {
+            onUi(() -> { removeStack(stack); return null; });
+        }
+    }
+
+    private static MessageObject article(String body, boolean edited) {
+        TLRPC.TL_message message = new TLRPC.TL_message();
+        message.id = 72;
+        message.out = true;
+        message.from_id = peer(900071);
+        message.peer_id = peer(900072);
+        message.message = "";
+        message.date = 1700000000;
+        if (edited) message.edit_date = message.date + 20;
+        message.flags2 |= TLObject.FLAG_13;
+        message.rich_message = new TL_iv.RichMessage();
+        for (TL_iv.PageBlock block : new TL_iv.PageBlock[]{new TL_iv.pageBlockTitle(), new TL_iv.pageBlockParagraph()}) {
+            TL_iv.textPlain text = new TL_iv.textPlain();
+            text.text = block instanceof TL_iv.pageBlockTitle ? "Heading" : body;
+            block.text = text;
+            message.rich_message.blocks.add(block);
+        }
+        return new MessageObject(0, message, true, false);
+    }
+
+    private static RichTextCell articleParagraph(RichEditorListView list) {
+        for (int i = 0; i < list.getChildCount(); i++) {
+            if (list.getChildAt(i) instanceof RichTextCell cell && cell.getRow() != null
+                    && cell.getRow().block instanceof TL_iv.pageBlockParagraph) return cell;
+        }
+        return null;
+    }
+
+    @Test
+    public void reeditingAnArticleKeepsUncommittedTextLocalAndSurvivesMessageRebind() throws Exception {
+        int[] drawings = {0};
+        ChatMessageCell row = onUi(() -> {
+            Theme.createChatResources(activity, false);
+            ChatMessageCell cell = new ChatMessageCell(activity, 0) {
+                @Override protected void onDraw(Canvas canvas) {
+                    super.onDraw(canvas);
+                    drawings[0]++;
+                }
+            };
+            cell.setDelegate(new ChatMessageCell.ChatMessageCellDelegate() {});
+            cell.setFullyDraw(true);
+            cell.setMessageObject(article("First", false), null, false, false, false);
+            activity.addContentView(cell, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return cell;
+        });
+        INavigationLayout stack = null;
+        try {
+            awaitStableFrames("article rendered", () -> drawings[0] > 0 && row.isCellAttachedToWindow());
+            stack = onUi(() -> attachStack(blankPage()));
+            INavigationLayout nav = stack;
+            String original = "First";
+            ArrayList<String> unexpectedChanges = new ArrayList<>();
+            for (String edited : new String[]{"Second", "Third"}) {
+                MessageObject current = onUi(row::getMessageObject);
+                RichEditor editor = onUi(() -> {
+                    assertEquals(MessageObject.TYPE_ARTICLE, current.type);
+                    assertTrue(current.richLayout.isAttached());
+                    RichEditor screen = new RichEditor(current.messageOwner.rich_message).setEditing(current);
+                    assertTrue(nav.presentFragment(screen));
+                    return screen;
+                });
+                RichEditorListView list = onUi(() -> (RichEditorListView) field(RichEditor.class, "listView").get(editor));
+                awaitStableFrames("visible editor paragraph", () -> !nav.isTransitionAnimationInProgress() && articleParagraph(list) != null);
+                String previous = original;
+                int frame = onUi(() -> {
+                    RichTextCell body = articleParagraph(list);
+                    assertEquals(previous, body.getEditText().getText().toString());
+                    body.getEditText().setText(edited);
+                    String beforeCommit = RichTextStyle.plainOf(current.messageOwner.rich_message.blocks.get(1).text);
+                    instrumentation.checkpoint("article before commit: same block=" + (body.getRow().block == current.messageOwner.rich_message.blocks.get(1))
+                            + " source=" + beforeCommit + " expected=" + previous);
+                    if (!previous.equals(beforeCommit)) unexpectedChanges.add(previous + " -> " + beforeCommit);
+                    Method build = RichEditorListView.class.getDeclaredMethod("buildDraftRichMessage");
+                    build.setAccessible(true);
+                    TL_iv.RichMessage draft = (TL_iv.RichMessage) build.invoke(list);
+                    assertNotNull(draft);
+                    assertEquals(edited, RichTextStyle.plainOf(draft.blocks.get(1).text));
+                    // Replay local binding and a same-id replacement, never dispatch an edit request.
+                    current.messageOwner.rich_message = draft;
+                    current.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_EDITING;
+                    row.setMessageObject(current, null, false, false, false);
+                    editor.finishFragment();
+                    row.invalidate();
+                    return drawings[0];
+                });
+                if (edited.equals("Third")) {
+                    awaitStableFrames("editing frame after return", () -> nav.getLastFragment() != editor
+                            && !nav.isTransitionAnimationInProgress() && drawings[0] > frame);
+                }
+                int rebound = onUi(() -> {
+                    instrumentation.checkpoint("article replacement during transition=" + nav.isTransitionAnimationInProgress()
+                            + " editing frames=" + (drawings[0] - frame));
+                    row.setMessageObject(article(edited, true), null, false, false, false);
+                    row.invalidate();
+                    return drawings[0];
+                });
+                awaitStableFrames("article rebound", () -> editor.isFinished && drawings[0] > rebound && row.getMessageObject() != current);
+                onUi(() -> {
+                    assertTrue(row.getMessageObject().richLayout.isAttached());
+                    assertEquals(edited, RichTextStyle.plainOf(row.getMessageObject().richLayout.richMessage.blocks.get(1).text));
+                    instrumentation.checkpoint("article rebound after " + edited + ", precommit changes=" + unexpectedChanges.size());
+                    return null;
+                });
+                original = edited;
+            }
+            long deadline = SystemClock.uptimeMillis() + 1200;
+            awaitStableFrames("editor teardown", () -> SystemClock.uptimeMillis() >= deadline && row.isAttachedToWindow());
+            assertTrue("Source changed before commit: " + unexpectedChanges, unexpectedChanges.isEmpty());
+        } finally {
+            INavigationLayout nav = stack;
+            onUi(() -> {
+                if (nav != null) removeStack(nav);
+                AndroidUtilities.removeFromParent(row);
+                return null;
+            });
+        }
     }
 
     @Test
