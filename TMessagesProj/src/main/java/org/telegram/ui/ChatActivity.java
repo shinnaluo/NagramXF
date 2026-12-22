@@ -3605,12 +3605,13 @@ public class ChatActivity extends BaseFragment implements
                     .add(NotificationCenter.messagesRead)
                     .add(NotificationCenter.didLoadChatInviter)
                     .add(NotificationCenter.groupCallUpdated);
-            } else {
+            } else if (isTopic) {
+                observersGroup.add(NotificationCenter.updateMentionsCount);
+                observersGroup.add(NotificationCenter.didLoadPinnedMessages);
+            }
+            // Forum tabs can switch between a thread and the combined list in this same fragment.
+            if (threadMessageId != 0 || ChatObject.isForum(currentChat) || isInBotForumMode()) {
                 observersGroup.add(NotificationCenter.threadMessagesRead);
-                if (isTopic) {
-                    observersGroup.add(NotificationCenter.updateMentionsCount);
-                    observersGroup.add(NotificationCenter.didLoadPinnedMessages);
-                }
             }
             observersGroup
                 .add(NotificationCenter.monoForumMessagesRead)
@@ -18750,6 +18751,7 @@ public class ChatActivity extends BaseFragment implements
                 if (
                     !isThreadChat() && visibleToBeRead && (!messageObject.isOut() && messageObject.isUnread() || messageObject.messageOwner.from_scheduled && id > currentReadMaxId) ||
                      (isThreadChat() || ChatObject.isMonoForum(currentChat)) && id > 0 && id > currentReadMaxId && id > replyMaxReadId
+                             && messagesDict[0].get(id) == messageObject
                 ) {
                     MessageObject.GroupedMessages group = getValidGroupedMessage(messageObject);
                     if (group != null) {
@@ -19092,7 +19094,7 @@ public class ChatActivity extends BaseFragment implements
         }
         updateFloatingTopicView();
         invalidateChatListViewTopPadding();
-        if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline) {
+        if (!firstLoading && !clearOnLoad && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline) {
             int scheduledRead = 0;
             if ((maxPositiveUnreadId != Integer.MIN_VALUE || maxNegativeUnreadId != Integer.MAX_VALUE)) {
                 int counterDecrement = 0;
@@ -19134,7 +19136,7 @@ public class ChatActivity extends BaseFragment implements
                     updateThreadReadState(threadId, maxPositiveUnreadId, newUnreadMessageCount);
                 }
                 firstUnreadSent = true;
-            } else if (!firstUnreadSent && currentEncryptedChat == null) {
+            } else if (!firstUnreadSent && currentEncryptedChat == null && (threadId == 0 || minMessageId[0] > 0)) {
                 if (chatLayoutManager.findFirstVisibleItemPosition() == 0) {
                     newUnreadMessageCount = 0;
                     if (inLayout) {
@@ -23727,6 +23729,9 @@ public class ChatActivity extends BaseFragment implements
         if (clearOnLoad && (mode == MODE_DEFAULT || mode == MODE_SUGGESTIONS || mode == MODE_SAVED)) {
             final boolean isBotForum = isInBotForumMode();
             clearOnLoad = false;
+            if (threadMessageId != 0) {
+                firstUnreadSent = false;
+            }
             oldMessages = new HashMap();
             for (MessageObject msg : messages) {
                 if (msg.getId() >= 0 || isBotForum) {
@@ -24231,9 +24236,9 @@ public class ChatActivity extends BaseFragment implements
                 if (messageId <= (obj.isOut() ? threadMaxOutboxReadId : threadMaxInboxReadId)) {
                     obj.setIsRead();
                 }
-            } else if (ChatObject.isForum(currentChat) || ChatObject.isMonoForum(currentChat) && ChatObject.canManageMonoForum(currentAccount, currentChat)) {
-                long topicId = ChatObject.isForum(currentChat) ? MessageObject.getTopicId(currentAccount, obj.messageOwner, true) : MessageObject.getMonoForumTopicId(obj.messageOwner);
-                TLRPC.TL_forumTopic topic = getMessagesController().getTopicsController().findTopic(currentChat.id, topicId);
+            } else if (ChatObject.isForum(currentChat) || isInBotForumMode() || ChatObject.isMonoForum(currentChat) && ChatObject.canManageMonoForum(currentAccount, currentChat)) {
+                long topicId = getReadTopicId(obj);
+                TLRPC.TL_forumTopic topic = getMessagesController().getTopicsController().findTopic(-dialog_id, topicId);
                 if (topic != null) {
                     if (messageId <= (obj.isOut() ? topic.read_outbox_max_id : topic.read_inbox_max_id)) {
                         obj.setIsRead();
@@ -25333,11 +25338,13 @@ public class ChatActivity extends BaseFragment implements
                             AndroidUtilities.cancelRunOnUIThread(delayedReadRunnable);
                             delayedReadRunnable = null;
                         }
-                        obj.messageOwner.replies.read_max_id = maxReadId;
+                        obj.messageOwner.replies.read_max_id = Math.max(obj.messageOwner.replies.read_max_id, maxReadId);
                     } else {
                         AndroidUtilities.runOnUIThread(delayedReadRunnable = () -> {
                             delayedReadRunnable = null;
-                            obj.messageOwner.replies.read_max_id = maxReadId;
+                            if (obj.messageOwner.replies != null) {
+                                obj.messageOwner.replies.read_max_id = Math.max(obj.messageOwner.replies.read_max_id, maxReadId);
+                            }
                         }, 500);
                     }
                 }
@@ -25370,51 +25377,47 @@ public class ChatActivity extends BaseFragment implements
             if (dialog_id != did) {
                 return;
             }
-            long threadId = 0;
-            if (id == NotificationCenter.threadMessagesRead) {
-                threadId = (Integer) args[1];
-            } else if (id == NotificationCenter.monoForumMessagesRead) {
-                threadId = (Long) args[1];
-            }
-
-            if (threadId != threadMessageId && threadMessageId != 0) {
+            long threadId = ((Number) args[1]).longValue();
+            boolean combined = threadMessageId == 0;
+            if (threadId != threadMessageId && !combined) {
                 return;
             }
             int inbox = (Integer) args[2];
             int outbox = (Integer) args[3];
-            if (inbox > threadMaxInboxReadId) {
-                threadMaxInboxReadId = inbox;
-                for (int a = 0, size2 = messages.size(); a < size2; a++) {
-                    MessageObject obj = messages.get(a);
-                    int messageId = obj.getId();
-                    if (!obj.isOut() && messageId > 0 && messageId <= threadMaxInboxReadId) {
-                        if (!obj.isUnread()) {
-                            break;
-                        }
-                        obj.setIsRead();
-                        if (chatAdapter != null) {
-                            chatAdapter.invalidateRowWithMessageObject(obj);
-                        }
-                    }
+            if (!combined) {
+                if (inbox <= threadMaxInboxReadId && outbox <= threadMaxOutboxReadId) {
+                    return;
                 }
+                threadMaxInboxReadId = Math.max(threadMaxInboxReadId, inbox);
+                threadMaxOutboxReadId = Math.max(threadMaxOutboxReadId, outbox);
             }
-            if (outbox > threadMaxOutboxReadId) {
-                threadMaxOutboxReadId = outbox;
-                for (int a = 0, size2 = messages.size(); a < size2; a++) {
-                    MessageObject obj = messages.get(a);
-                    int messageId = obj.getId();
-                    if (obj.isOut() && messageId > 0 && messageId <= threadMaxOutboxReadId) {
-                        if (!obj.isUnread()) {
-                            break;
-                        }
-                        obj.setIsRead();
-                        if (chatAdapter != null) {
-                            chatAdapter.updateRowWithMessageObject(obj, false, false);
-                        }
+            if (clearOnLoad) return;
+            for (MessageObject obj : messages) {
+                int messageId = obj.getId();
+                if (messageId <= 0 || messageId > (obj.isOut() ? outbox : inbox) || !obj.isUnread()) {
+                    continue;
+                }
+                if (combined && getReadTopicId(obj) != threadId) {
+                    continue;
+                }
+                obj.setIsRead();
+                if (chatAdapter != null) {
+                    if (obj.isOut()) {
+                        chatAdapter.updateRowWithMessageObject(obj, false, false);
+                    } else {
+                        chatAdapter.invalidateRowWithMessageObject(obj);
                     }
                 }
             }
         }
+    }
+
+    private long getReadTopicId(MessageObject obj) {
+        if (ChatObject.isMonoForum(currentChat)) {
+            return MessageObject.getMonoForumTopicId(obj.messageOwner);
+        }
+        return MessageObject.getTopicId(currentAccount, obj.messageOwner,
+                isInBotForumMode() ? MessagesStorage.FORUM_TYPE_BOT : MessagesStorage.FORUM_TYPE_CHAT);
     }
 
     private void didReceivedNotification3(int id, int account, final Object... args) {
