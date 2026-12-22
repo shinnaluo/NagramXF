@@ -18451,8 +18451,8 @@ public class ChatActivity extends BaseFragment implements
 
         Integer currentReadMaxId = null;
         long threadId = threadMessageId;
-        if (threadId != 0 && currentChat != null) {
-            currentReadMaxId = replyMaxReadId;
+        if (threadId != 0 && (currentChat != null || UserObject.isBotForum(currentUser))) {
+            currentReadMaxId = Math.max(replyMaxReadId, threadMaxInboxReadId);
         } else {
             currentReadMaxId = getMessagesController().dialogs_read_inbox_max.get(dialog_id_Long);
         }
@@ -19130,6 +19130,9 @@ public class ChatActivity extends BaseFragment implements
                     inlineUpdate1();
                 }
                 getMessagesController().markDialogAsRead(dialog_id, maxPositiveUnreadId, maxNegativeUnreadId, maxUnreadDate, false, threadId, counterDecrement, maxPositiveUnreadId == minMessageId[0] || maxNegativeUnreadId == minMessageId[0], scheduledRead);
+                if (maxPositiveUnreadId > 0 && maxPositiveUnreadId > replyMaxReadId) {
+                    updateThreadReadState(threadId, maxPositiveUnreadId, newUnreadMessageCount);
+                }
                 firstUnreadSent = true;
             } else if (!firstUnreadSent && currentEncryptedChat == null) {
                 if (chatLayoutManager.findFirstVisibleItemPosition() == 0) {
@@ -19140,22 +19143,8 @@ public class ChatActivity extends BaseFragment implements
                         inlineUpdate2();
                     }
                     getMessagesController().markDialogAsRead(dialog_id, minMessageId[0], minMessageId[0], maxDate[0], false, threadId, 0, true, scheduledRead);
-                    if (isTopic && replyOriginalChat != null) {
-                        getMessagesStorage().updateRepliesMaxReadId(replyOriginalChat.id, replyOriginalMessageId, Math.max(maxPositiveUnreadId, replyMaxReadId), 0, true);
-                    }
+                    updateThreadReadState(threadId, minMessageId[0], forwardEndReached[0] ? 0 : -1);
                     firstUnreadSent = true;
-                }
-            }
-
-            if (threadId != 0 && maxPositiveUnreadId > 0 && replyMaxReadId != maxPositiveUnreadId && (replyOriginalChat != null || UserObject.isBotForum(currentUser) || ChatObject.isMonoForum(currentChat) && ChatObject.canManageMonoForum(currentAccount, currentChat))) {
-                replyMaxReadId = maxPositiveUnreadId;
-                long chatId = currentChat != null ? currentChat.id : -currentUser.id;
-                getMessagesStorage().updateRepliesMaxReadId(chatId, threadId, replyMaxReadId, newUnreadMessageCount, true);
-            } else if (threadId != 0 && maxPositiveUnreadId > 0 && replyMaxReadId != maxPositiveUnreadId && replyOriginalChat != null) {
-                replyMaxReadId = maxPositiveUnreadId;
-                getMessagesStorage().updateRepliesMaxReadId(replyOriginalChat.id, replyOriginalMessageId, replyMaxReadId, newUnreadMessageCount, true);
-                if (!isTopic) {
-                    getNotificationCenter().postNotificationName(NotificationCenter.commentsRead, replyOriginalChat.id, replyOriginalMessageId, replyMaxReadId);
                 }
             }
         }
@@ -19164,6 +19153,25 @@ public class ChatActivity extends BaseFragment implements
         }
         if (isFeedSearch()) {
             feedIntegration().onVisiblePartInvalidated();
+        }
+    }
+
+    private void updateThreadReadState(long threadId, int visibleMaxId, int unreadCount) {
+        if (threadId == 0 || visibleMaxId <= 0 || visibleMaxId == Integer.MAX_VALUE) {
+            return;
+        }
+        if (replyOriginalChat == null && !UserObject.isBotForum(currentUser)
+                && !(ChatObject.isMonoForum(currentChat) && ChatObject.canManageMonoForum(currentAccount, currentChat))) {
+            return;
+        }
+        replyMaxReadId = Math.max(visibleMaxId, Math.max(replyMaxReadId, threadMaxInboxReadId));
+        getMessagesStorage().updateRepliesMaxReadId(-dialog_id, threadId, replyMaxReadId, replyMaxReadId > visibleMaxId ? -1 : unreadCount, true);
+        if (!isTopic && replyOriginalChat != null && replyOriginalMessageId > 0) {
+            // A channel post and its discussion thread have separate read cursors.
+            if (replyOriginalChat.id != -dialog_id || replyOriginalMessageId != threadId) {
+                getMessagesStorage().updateRepliesMaxReadId(replyOriginalChat.id, replyOriginalMessageId, replyMaxReadId, 0, true);
+            }
+            getNotificationCenter().postNotificationName(NotificationCenter.commentsRead, replyOriginalChat.id, replyOriginalMessageId, replyMaxReadId);
         }
     }
 

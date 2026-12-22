@@ -17427,7 +17427,6 @@ public class MessagesController extends BaseController implements NotificationCe
         HashMap<MessagesStorage.TopicKey, Integer> topicsReadOutbox = null;
         HashMap<MessagesStorage.TopicKey, Integer> topicsReadInbox = null;
         HashMap<MessagesStorage.TopicKey, Integer> savedReadOutbox = null;
-        HashMap<MessagesStorage.TopicKey, Integer> savedReadInbox = null;
 
         ConcurrentHashMap<Long, TLRPC.User> usersDict;
         ConcurrentHashMap<Long, TLRPC.Chat> chatsDict;
@@ -17738,11 +17737,11 @@ public class MessagesController extends BaseController implements NotificationCe
                 updatesOnMainThread.add(baseUpdate);
             } else if (baseUpdate instanceof TL_update.TL_updateReadMonoForumInbox) {
                 TL_update.TL_updateReadMonoForumInbox update = (TL_update.TL_updateReadMonoForumInbox) baseUpdate;
-                if (savedReadInbox == null) {
-                    savedReadInbox = new HashMap<>();
+                if (topicsReadInbox == null) {
+                    topicsReadInbox = new HashMap<>();
                 }
                 MessagesStorage.TopicKey topicKey = MessagesStorage.TopicKey.of(-update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id));
-                savedReadInbox.put(MessagesStorage.TopicKey.of(-update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id)), Math.max(Utilities.getOrDefault(savedReadInbox, topicKey, 0), update.read_max_id));
+                topicsReadInbox.put(topicKey, Math.max(Utilities.getOrDefault(topicsReadInbox, topicKey, 0), update.read_max_id));
                 if (updatesOnMainThread == null) {
                     updatesOnMainThread = new ArrayList<>();
                 }
@@ -17760,22 +17759,29 @@ public class MessagesController extends BaseController implements NotificationCe
                 updatesOnMainThread.add(baseUpdate);
             } else if (baseUpdate instanceof TL_update.TL_updateReadHistoryInbox) {
                 TL_update.TL_updateReadHistoryInbox update = (TL_update.TL_updateReadHistoryInbox) baseUpdate;
-                long dialogId;
-                if (markAsReadMessagesInbox == null) {
-                    markAsReadMessagesInbox = new LongSparseIntArray();
-                }
-                if (update.peer.chat_id != 0) {
-                    markAsReadMessagesInbox.put(-update.peer.chat_id, update.max_id);
-                    dialogId = -update.peer.chat_id;
+                final long dialogId = DialogObject.getPeerDialogId(update.peer);
+                if (BitwiseUtils.hasFlag(update.flags, TLObject.FLAG_1) && update.top_msg_id != 0) {
+                    // A topic read must not advance the dialog-wide cursor or clear sibling notifications.
+                    if (topicsReadInbox == null) {
+                        topicsReadInbox = new HashMap<>();
+                    }
+                    MessagesStorage.TopicKey topicKey = MessagesStorage.TopicKey.of(dialogId, update.top_msg_id);
+                    topicsReadInbox.put(topicKey, Math.max(Utilities.getOrDefault(topicsReadInbox, topicKey, 0), update.max_id));
+                    if (updatesOnMainThread == null) {
+                        updatesOnMainThread = new ArrayList<>();
+                    }
+                    updatesOnMainThread.add(baseUpdate);
                 } else {
-                    markAsReadMessagesInbox.put(update.peer.user_id, update.max_id);
-                    dialogId = update.peer.user_id;
+                    if (markAsReadMessagesInbox == null) {
+                        markAsReadMessagesInbox = new LongSparseIntArray();
+                    }
+                    markAsReadMessagesInbox.put(dialogId, update.max_id);
+                    Integer value = dialogs_read_inbox_max.get(dialogId);
+                    if (value == null) {
+                        value = getMessagesStorage().getDialogReadMax(false, dialogId);
+                    }
+                    dialogs_read_inbox_max.put(dialogId, Math.max(value, update.max_id));
                 }
-                Integer value = dialogs_read_inbox_max.get(dialogId);
-                if (value == null) {
-                    value = getMessagesStorage().getDialogReadMax(false, dialogId);
-                }
-                dialogs_read_inbox_max.put(dialogId, Math.max(value, update.max_id));
             } else if (baseUpdate instanceof TL_update.TL_updateReadHistoryOutbox) {
                 TL_update.TL_updateReadHistoryOutbox update = (TL_update.TL_updateReadHistoryOutbox) baseUpdate;
                 long dialogId;
@@ -18657,9 +18663,6 @@ public class MessagesController extends BaseController implements NotificationCe
                 getLocationController().setNewLocationEndWatchTime();
             } else if (baseUpdate instanceof TL_update.TL_updateReadChannelDiscussionInbox) {
                 TL_update.TL_updateReadChannelDiscussionInbox update = (TL_update.TL_updateReadChannelDiscussionInbox) baseUpdate;
-                if (updatesOnMainThread == null) {
-                    updatesOnMainThread = new ArrayList<>();
-                }
                 if (topicsReadInbox == null) {
                     topicsReadInbox = new HashMap<>();
                 }
@@ -19725,11 +19728,12 @@ public class MessagesController extends BaseController implements NotificationCe
                     } else if (baseUpdate instanceof TL_update.TL_updateReadChannelDiscussionOutbox) {
                         TL_update.TL_updateReadChannelDiscussionOutbox update = (TL_update.TL_updateReadChannelDiscussionOutbox) baseUpdate;
                         getNotificationCenter().postNotificationName(NotificationCenter.threadMessagesRead, -update.channel_id, update.top_msg_id, 0, update.read_max_id);
-                    }  else if (baseUpdate instanceof TL_update.TL_updateReadMonoForumInbox) {
+                    } else if (baseUpdate instanceof TL_update.TL_updateReadHistoryInbox) {
+                        TL_update.TL_updateReadHistoryInbox update = (TL_update.TL_updateReadHistoryInbox) baseUpdate;
+                        getNotificationCenter().postNotificationName(NotificationCenter.threadMessagesRead, DialogObject.getPeerDialogId(update.peer), update.top_msg_id, update.max_id, 0);
+                    } else if (baseUpdate instanceof TL_update.TL_updateReadMonoForumInbox) {
                         TL_update.TL_updateReadMonoForumInbox update = (TL_update.TL_updateReadMonoForumInbox) baseUpdate;
                         getNotificationCenter().postNotificationName(NotificationCenter.monoForumMessagesRead, -update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id), update.read_max_id, 0);
-                        getMessagesStorage().updateRepliesMaxReadId(update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id), update.read_max_id, 0,true);
-                        // getNotificationCenter().postNotificationName(NotificationCenter.commentsRead, update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id), update.read_max_id);
                     } else if (baseUpdate instanceof TL_update.TL_updateReadMonoForumOutbox) {
                         TL_update.TL_updateReadMonoForumOutbox update = (TL_update.TL_updateReadMonoForumOutbox) baseUpdate;
                         getNotificationCenter().postNotificationName(NotificationCenter.monoForumMessagesRead, -update.channel_id, DialogObject.getPeerDialogId(update.saved_peer_id), 0, update.read_max_id);
@@ -20277,7 +20281,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         if (topicsReadInbox != null) {
             for (MessagesStorage.TopicKey topicKey : topicsReadInbox.keySet()) {
-                getMessagesStorage().updateRepliesMaxReadId(-topicKey.dialogId, (int) topicKey.topicId, topicsReadInbox.get(topicKey), -1, true);
+                getMessagesStorage().updateRepliesMaxReadId(-topicKey.dialogId, topicKey.topicId, topicsReadInbox.get(topicKey), -1, true);
             }
         }
         if (topicsReadOutbox != null) {
@@ -20285,11 +20289,6 @@ public class MessagesController extends BaseController implements NotificationCe
             getTopicsController().updateReadOutbox(topicsReadOutbox);
         }
 
-        if (savedReadInbox != null) {
-            for (MessagesStorage.TopicKey topicKey : savedReadInbox.keySet()) {
-                getMessagesStorage().updateRepliesMaxReadId(-topicKey.dialogId, (int) topicKey.topicId, savedReadInbox.get(topicKey), -1, true);
-            }
-        }
         if (savedReadOutbox != null) {
             getMessagesStorage().updateTopicsWithReadMessages(savedReadOutbox);
             getTopicsController().updateReadOutbox(savedReadOutbox);
