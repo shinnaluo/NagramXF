@@ -13,27 +13,29 @@ import android.content.pm.ActivityInfo;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.drawable.ColorDrawable;
+import android.net.Uri;
 import android.os.Bundle;
 import android.view.View;
 import android.widget.FrameLayout;
 
 import androidx.recyclerview.widget.RecyclerView;
-import androidx.test.ext.junit.runners.AndroidJUnit4;
-import androidx.test.platform.app.InstrumentationRegistry;
 
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
-import org.junit.runner.RunWith;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ContactsController;
+import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
+import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.Utilities;
+import org.telegram.messenger.VideoEditedInfo;
 import org.telegram.tgnet.TLObject;
 import org.telegram.tgnet.TLRPC;
 import org.telegram.tgnet.tl.TL_update;
@@ -48,10 +50,15 @@ import org.telegram.ui.Components.EmojiView;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.MenuToItemOptions;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
+import org.telegram.ui.Components.VideoCompressButton;
 import org.telegram.ui.Components.VideoPlayer;
+import org.telegram.ui.Components.VideoTimelinePlayView;
 
+import java.io.File;
+import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -63,15 +70,12 @@ import java.util.concurrent.TimeUnit;
 
 import xyz.nextalone.nagram.NaConfig;
 
-@RunWith(AndroidJUnit4.class)
 public class CanaryRegressionTest {
-    private static Instrumentation instrumentation;
+    static Instrumentation instrumentation;
     private static Activity activity;
 
     @BeforeClass
     public static void start() {
-        assertEquals("true", InstrumentationRegistry.getArguments().getString("freshAvd"));
-        instrumentation = InstrumentationRegistry.getInstrumentation();
         Intent intent = new Intent(instrumentation.getTargetContext(), LaunchActivity.class);
         activity = instrumentation.startActivitySync(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         assertEquals("Use an empty test device", 0, UserConfig.getActivatedAccountsCount());
@@ -342,6 +346,101 @@ public class CanaryRegressionTest {
     }
 
     @Test
+    public void videoPickerWaitsForMetadataAndAllowsRetryAfterSizeRejection() throws Exception {
+        File video = new File(activity.getCacheDir(), "viewer-1080p.mp4");
+        try (InputStream stream = instrumentation.getContext().getAssets().open(video.getName())) {
+            Files.copy(stream, video.toPath());
+        }
+        Method open = PhotoViewer.class.getDeclaredMethod("processOpenVideo", String.class, long.class, boolean.class,
+                float.class, float.class, int.class, long.class);
+        Method info = PhotoViewer.class.getDeclaredMethod("getCurrentVideoEditedInfo");
+        Method send = PhotoViewer.class.getDeclaredMethod("sendPressed", boolean.class, int.class, int.class);
+        open.setAccessible(true);
+        info.setAccessible(true);
+        send.setAccessible(true);
+        ArrayList<VideoEditedInfo> captured = new ArrayList<>();
+        MediaController.PhotoEntry entry = new MediaController.PhotoEntry(0, 1, 1L, video.getPath(), 1, true, 1920, 1080, video.length());
+        PhotoViewer viewer = onUi(() -> {
+            PhotoViewer instance = new PhotoViewer();
+            instance.setParentActivity(activity);
+            instance.closePhotoAfterSelect = false;
+            field(PhotoViewer.class, "placeProvider").set(instance, new PhotoViewer.EmptyPhotoViewerProvider() {
+                @Override public void sendButtonPressed(int index, VideoEditedInfo value, boolean notify, int date, int period, boolean asFile) {
+                    captured.add(value);
+                }
+            });
+            field(PhotoViewer.class, "imagesArrLocals").set(instance, new ArrayList<>(Collections.singletonList(entry)));
+            field(PhotoViewer.class, "currentIndex").setInt(instance, 0);
+            field(PhotoViewer.class, "currentPathObject").set(instance, video.getPath());
+            field(PhotoViewer.class, "currentPlayingVideoFile").set(instance, Uri.fromFile(video));
+            field(PhotoViewer.class, "isCurrentVideo").setBoolean(instance, true);
+            return instance;
+        });
+        try {
+            onUi(() -> {
+                open.invoke(viewer, video.getPath(), 0L, false, 0f, 1f, 3, 0L);
+                // No UI callback can have committed the new metadata on this same main-loop turn.
+                assertNull(info.invoke(viewer));
+                entry.editedInfo = new VideoEditedInfo();
+                assertEquals(entry.editedInfo, info.invoke(viewer));
+                send.invoke(viewer, true, 0, 0);
+                assertTrue(captured.isEmpty());
+                assertFalse(((View) field(PhotoViewer.class, "pickerViewSendButton").get(viewer)).isEnabled());
+                return null;
+            });
+            CountDownLatch processed = new CountDownLatch(1);
+            Utilities.globalQueue.postRunnable(processed::countDown);
+            assertTrue(processed.await(30, TimeUnit.SECONDS));
+            onUi(() -> {
+                assertNull(field(PhotoViewer.class, "currentLoadingVideoRunnable").get(viewer));
+                assertTrue(((View) field(PhotoViewer.class, "pickerViewSendButton").get(viewer)).isEnabled());
+                assertTrue(((View) field(PhotoViewer.class, "compressItem").get(viewer)).isClickable());
+                assertEquals(4, field(PhotoViewer.class, "compressionsCount").getInt(viewer));
+                VideoEditedInfo ready = (VideoEditedInfo) info.invoke(viewer);
+                assertNotNull(ready);
+                assertEquals(1920, ready.originalWidth);
+                assertEquals(1080, ready.originalHeight);
+                assertTrue(ready.estimatedDuration > 0);
+                Field size = field(PhotoViewer.class, "estimatedSize");
+                size.setLong(viewer, 5L << 30);
+                send.invoke(viewer, true, 0, 0);
+                assertTrue(captured.isEmpty());
+                assertFalse(field(PhotoViewer.class, "doneButtonPressed").getBoolean(viewer));
+                size.setLong(viewer, ready.estimatedSize);
+                send.invoke(viewer, true, 0, 0);
+                assertEquals(1, captured.size());
+                assertEquals(1920, captured.get(0).resultWidth);
+                return null;
+            });
+        } finally {
+            onUi(() -> {
+                ((VideoTimelinePlayView) field(PhotoViewer.class, "videoTimelineView").get(viewer)).destroy();
+                return null;
+            });
+            Files.deleteIfExists(video.toPath());
+        }
+    }
+
+    @Test
+    public void photoQualityIsClickableAfterDisabledVideoQuality() throws Exception {
+        onUi(() -> {
+            VideoCompressButton button = new VideoCompressButton(activity);
+            button.setState(false, false, 360);
+            assertFalse(button.isClickable());
+            button.setPhotoState(true);
+            assertTrue(button.isClickable());
+            button.setState(true, true, 1080);
+            button.setEnabled(false);
+            button.setAlpha(0.5f);
+            button.setPhotoState(false);
+            assertTrue(button.isEnabled());
+            assertTrue(button.isClickable());
+            assertEquals(1f, button.getAlpha(), 0f);
+            return null;
+        });
+    }
+
+    @Test
     public void typingSurvivesTwoTopicsAndUncachedPeers() throws Exception {
         MessagesController controller = MessagesController.getInstance(0);
         long dialog = -900031;
@@ -445,7 +544,7 @@ public class CanaryRegressionTest {
         onUi(() -> {
             ChatActivity chat = new ChatActivity(new Bundle());
             chat.currentUser = new TLRPC.TL_user();
-            chat.currentUser.bot_forum_view = true;
+            chat.currentUser.bot = chat.currentUser.bot_forum_view = true;
             chat.currentUser.id = 900041;
             field(ChatActivity.class, "dialog_id").setLong(chat, 900041);
             MessageObject first = topicMessage(91, 11);
@@ -483,6 +582,25 @@ public class CanaryRegressionTest {
             chat.selectedMessagesIds[0].clear();
             chat.selectedMessagesIds[1].clear();
             assertEquals(expected, selected);
+            return null;
+        });
+    }
+
+    @Test
+    public void skippedItemsAreNotTerminalForwardingFailures() throws Exception {
+        onUi(() -> {
+            ArrayList<String> events = new ArrayList<>();
+            SendMessagesHelper.ForwardFeedback feedback = new SendMessagesHelper.ForwardFeedback() {
+                @Override public void run(Integer error, String reason) { events.add("failure"); }
+                @Override public void onSkipped(String reason) { events.add(reason); }
+            };
+            Method report = SendMessagesHelper.class.getDeclaredMethod("reportForwardResult", Utilities.Callback2.class, boolean.class, String.class);
+            report.setAccessible(true);
+            SendMessagesHelper helper = SendMessagesHelper.getInstance(0);
+            report.invoke(helper, feedback, true, null);
+            report.invoke(helper, (Utilities.Callback2<Integer, String>) (error, reason) -> events.add("cleanup"), true, "partial");
+            report.invoke(helper, feedback, true, "partial");
+            assertEquals(Collections.singletonList("partial"), events);
             return null;
         });
     }
