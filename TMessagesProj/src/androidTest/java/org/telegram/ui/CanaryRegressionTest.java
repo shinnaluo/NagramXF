@@ -7,6 +7,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import android.app.Activity;
+import android.app.UiAutomation;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
@@ -15,10 +16,12 @@ import android.content.res.Resources;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Matrix;
+import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
 import android.os.SystemClock;
 import android.text.Layout;
 import android.text.SpannableString;
@@ -27,18 +30,27 @@ import android.text.style.URLSpan;
 import android.util.TypedValue;
 import android.view.Choreographer;
 import android.view.MotionEvent;
+import android.view.PixelCopy;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.TextView;
 
 import androidx.recyclerview.widget.RecyclerView;
+
+import com.radolyn.ayugram.AyuConstants;
+import com.radolyn.ayugram.messages.AyuMessagesController;
+import com.radolyn.ayugram.messages.AyuSavePreferences;
+import com.radolyn.ayugram.ui.AyuMessageHistory;
 
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
 import org.junit.Test;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.AppGlobalConfig;
 import org.telegram.messenger.ContactsController;
+import org.telegram.messenger.DownloadController;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
@@ -63,14 +75,17 @@ import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.BaseFragment;
+import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.INavigationLayout;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.ChatActionCell;
 import org.telegram.ui.Cells.ChatMessageCell;
 import org.telegram.ui.Components.ChatAvatarContainer;
+import org.telegram.ui.Components.ColoredImageSpan;
 import org.telegram.ui.Components.EmojiView;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.MenuToItemOptions;
+import org.telegram.ui.Components.MessagePrivateSeenView;
 import org.telegram.ui.Components.PopupSwipeBackLayout;
 import org.telegram.ui.Components.VideoCompressButton;
 import org.telegram.ui.Components.VideoPlayer;
@@ -91,12 +106,14 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 import java.util.function.BooleanSupplier;
 
+import tw.nekomimi.nekogram.ui.BottomBuilder;
 import xyz.nextalone.nagram.NaConfig;
 
 public class CanaryRegressionTest {
@@ -818,6 +835,132 @@ public class CanaryRegressionTest {
         }
     }
 
+    private static TLRPC.TL_message revision(long dialog, String body, boolean edited) {
+        TLRPC.TL_message message = new TLRPC.TL_message();
+        message.id = 84;
+        message.dialog_id = dialog;
+        message.from_id = message.peer_id = peer(dialog);
+        message.date = 1700000000;
+        message.message = body;
+        if (edited) {
+            message.flags |= TLRPC.MESSAGE_FLAG_EDITED;
+            message.edit_date = message.date + 3600;
+        }
+        return message;
+    }
+
+    @Test
+    public void editDateIsInformationalAndTheHistoryActionOpensTheSavedRevision() throws Exception {
+        long did = 900084;
+        TLRPC.TL_message first = revision(did, "First local version", false);
+        TLRPC.TL_message second = revision(did, "Updated version", true);
+        AyuMessagesController controller = AyuMessagesController.getInstance();
+        long user = UserConfig.getInstance(0).getClientUserId();
+        NotificationCenter center = NotificationCenter.getInstance(0);
+        CountDownLatch stored = new CountDownLatch(1);
+        NotificationCenter.NotificationCenterDelegate observer = (event, account, args) -> {
+            if (Arrays.equals(args, new Object[]{did, first.id})) stored.countDown();
+        };
+        boolean enabled = NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool();
+        instrumentation.runOnMainSync(() -> center.addObserver(observer, AyuConstants.MESSAGE_EDITED_NOTIFICATION));
+        INavigationLayout stack = null;
+        try {
+            assertFalse(controller.hasAnyRevisions(user, did, first.id));
+            assertFalse(AyuMessagesController.shouldSaveEdit(first, revision(did, first.message, true), true));
+            assertTrue(AyuMessagesController.shouldSaveEdit(first, second, true));
+            NaConfig.INSTANCE.getEnableSaveEditsHistory().setConfigBool(false);
+            assertFalse(AyuSavePreferences.saveEditedMessageFor(0, did, did));
+            NaConfig.INSTANCE.getEnableSaveEditsHistory().setConfigBool(true);
+            assertTrue(AyuSavePreferences.saveEditedMessageFor(0, did, did));
+            controller.onMessageEdited(new AyuSavePreferences(first, 0), second);
+            assertTrue("local edit notification", stored.await(12, TimeUnit.SECONDS));
+            assertTrue(controller.hasAnyRevisions(user, did, first.id));
+            assertFalse(controller.hasAnyRevisions(user, did + 1, first.id));
+            assertFalse(controller.hasAnyRevisions(user, did, first.id + 1));
+            assertFalse(controller.hasAnyRevisions(user + 1, did, first.id));
+            assertEquals(1, controller.getRevisions(user, did, first.id).size());
+            assertEquals(first.message, controller.getRevisions(user, did, first.id).get(0).text);
+            instrumentation.checkpoint("history stored=1 same id in another dialog=0 unchanged content skipped");
+            stack = onUi(() -> attachStack(blankPage()));
+            INavigationLayout nav = stack;
+            RecyclerView list = onUi(() -> {
+                Theme.createChatResources(activity, false);
+                MessageObject current = new MessageObject(0, second, true, false);
+                assertTrue(current.isEdited());
+                MessagePrivateSeenView date = new MessagePrivateSeenView(activity, MessagePrivateSeenView.TYPE_EDIT, current, () -> {}, null);
+                assertFalse(date.hasOnClickListeners());
+                assertFalse(date.performClick());
+                ChatActivity chat = new ChatActivity(new Bundle());
+                chat.setParentLayout(nav);
+                try {
+                    field(ChatActivity.class, "selectedObject").set(chat, current);
+                    chat.processSelectedOption(AyuConstants.OPTION_HISTORY);
+                } finally {
+                    chat.setParentLayout(null);
+                }
+                assertTrue(nav.getLastFragment() instanceof AyuMessageHistory);
+                return (RecyclerView) field(AyuMessageHistory.class, "listView").get(nav.getLastFragment());
+            });
+            awaitStableFrames("revision row attached", () -> !nav.isTransitionAnimationInProgress()
+                    && list.isShown() && list.getChildCount() == 1 && list.getChildAt(0).getHeight() > 0);
+            onUi(() -> {
+                assertEquals(1, list.getAdapter().getItemCount());
+                ChatMessageCell cell = (ChatMessageCell) list.getChildAt(0);
+                assertEquals(first.message, cell.getMessageObject().messageOwner.message);
+                assertEquals("Updated version", second.message);
+                instrumentation.checkpoint("history date click=false option=history rows=1 previous text visible");
+                return null;
+            });
+        } finally {
+            INavigationLayout nav = stack;
+            instrumentation.runOnMainSync(() -> {
+                center.removeObserver(observer, AyuConstants.MESSAGE_EDITED_NOTIFICATION);
+                NaConfig.INSTANCE.getEnableSaveEditsHistory().setConfigBool(enabled);
+                if (nav != null) removeStack(nav);
+            });
+        }
+    }
+
+    @Test
+    public void editedTimestampRespectsTheIconSettingForBothDatePolicies() throws Exception {
+        onUi(() -> {
+            Theme.createChatResources(activity, false);
+            MessageObject edited = new MessageObject(0, revision(900085, "Updated", true), true, false);
+            Method timestamp = ChatMessageCell.class.getDeclaredMethod("timestampString", MessageObject.class, MessageObject.class,
+                    boolean.class, boolean.class, boolean.class, boolean.class, int.class, int.class);
+            timestamp.setAccessible(true);
+            var primary = AppGlobalConfig.getInstance(0).messagePrimaryEditedDate;
+            Field policy = field(primary.getClass(), "value");
+            boolean originalPolicy = primary.get();
+            boolean originalIcon = NaConfig.INSTANCE.getUseEditedIcon().Bool();
+            ArrayList<String> mismatches = new ArrayList<>();
+            try {
+                for (boolean byEditDate : new boolean[]{false, true}) {
+                    policy.setBoolean(primary, byEditDate);
+                    assertEquals(byEditDate, primary.get());
+                    MessagePrivateSeenView date = new MessagePrivateSeenView(activity, MessagePrivateSeenView.TYPE_EDIT, edited, () -> {}, null);
+                    TextView value = (TextView) field(MessagePrivateSeenView.class, "valueTextView").get(date);
+                    assertEquals(byEditDate ? LocaleController.formatPmSentDate(edited.messageOwner.date)
+                            : LocaleController.formatPmEditedDate(edited.messageOwner.edit_date), value.getText().toString());
+                    for (boolean icon : new boolean[]{false, true}) {
+                        NaConfig.INSTANCE.getUseEditedIcon().setConfigBool(icon);
+                        Spanned text = (Spanned) timestamp.invoke(null, edited, edited, true, false, false, false, 0, edited.messageOwner.edit_date);
+                        int spans = text.getSpans(0, text.length(), ColoredImageSpan.class).length;
+                        boolean containsEditLabel = text.toString().contains(LocaleController.getString(R.string.EditedMessage));
+                        String data = "primaryEditDate=" + byEditDate + " icon=" + icon + " spans=" + spans + " label=" + containsEditLabel;
+                        instrumentation.checkpoint(data);
+                        if (spans != (icon ? 1 : 0)) mismatches.add(data);
+                    }
+                }
+                assertTrue(mismatches.toString(), mismatches.isEmpty());
+            } finally {
+                policy.setBoolean(primary, originalPolicy);
+                NaConfig.INSTANCE.getUseEditedIcon().setConfigBool(originalIcon);
+            }
+            return null;
+        });
+    }
+
     private static MessageObject article(String body, boolean edited) {
         TLRPC.TL_message message = new TLRPC.TL_message();
         message.id = 72;
@@ -826,7 +969,10 @@ public class CanaryRegressionTest {
         message.peer_id = peer(900072);
         message.message = "";
         message.date = 1700000000;
-        if (edited) message.edit_date = message.date + 20;
+        if (edited) {
+            message.flags |= TLRPC.MESSAGE_FLAG_EDITED;
+            message.edit_date = message.date + 20;
+        }
         message.flags2 |= TLObject.FLAG_13;
         message.rich_message = new TL_iv.RichMessage();
         for (TL_iv.PageBlock block : new TL_iv.PageBlock[]{new TL_iv.pageBlockTitle(), new TL_iv.pageBlockParagraph()}) {
@@ -899,6 +1045,10 @@ public class CanaryRegressionTest {
                     current.messageOwner.rich_message = draft;
                     current.messageOwner.send_state = MessageObject.MESSAGE_SEND_STATE_EDITING;
                     row.setMessageObject(current, null, false, false, false);
+                    assertTrue(current.isEditing());
+                    var observers = (ConcurrentHashMap<?, ?>) field(DownloadController.class, "observersByTag").get(DownloadController.getInstance(0));
+                    assertFalse(observers.containsKey(row.getObserverTag()));
+                    instrumentation.checkpoint("article editing: no file observer registered");
                     editor.finishFragment();
                     row.invalidate();
                     return drawings[0];
@@ -1075,6 +1225,88 @@ public class CanaryRegressionTest {
             return null;
         });
         assertTrue(label, settled.await(11, TimeUnit.SECONDS));
+    }
+
+    private static int[] sheetSamples(BottomSheet sheet, View backdrop, int color) throws Exception {
+        onUi(() -> { backdrop.setBackgroundColor(color); return null; });
+        awaitStableFrames("settled sheet", () -> sheet.getContainerView().getTranslationY() == 0
+                && sheet.getContainerView().isShown() && sheet.getBottomInset() > 0);
+        int[] position = onUi(() -> {
+            View root = sheet.getContainer(), content = sheet.getContainerView();
+            int[] screen = new int[2], window = new int[2], child = new int[2];
+            root.getLocationOnScreen(screen);
+            root.getLocationInWindow(window);
+            content.getLocationOnScreen(child);
+            int boundary = root.getHeight() - sheet.getBottomInset();
+            int last = screen[1] + boundary - 1;
+            instrumentation.checkpoint("sheet root=" + root.getWidth() + "x" + root.getHeight() + " inset=" + sheet.getBottomInset()
+                    + " navTop=" + (last + 1) + " contentBottom=" + (child[1] + content.getHeight()));
+            assertEquals(last + 1, child[1] + content.getHeight());
+            return new int[]{screen[0] + root.getWidth() / 4, last, child[1] - AndroidUtilities.dp(32),
+                    window[0] + root.getWidth() / 4, window[1] + boundary - 1};
+        });
+        // Compare the dialog surface and the composed display, retaining only a few pixels from the test fixture.
+        Bitmap patch = Bitmap.createBitmap(1, 3, Bitmap.Config.ARGB_8888);
+        try {
+            CompletableFuture<Integer> status = new CompletableFuture<>();
+            Rect area = new Rect(position[3], position[4] - 1, position[3] + 1, position[4] + 2);
+            PixelCopy.request(sheet.getWindow(), area, patch, status::complete, new Handler(activity.getMainLooper()));
+            assertEquals(Integer.valueOf(PixelCopy.SUCCESS), status.get(5, TimeUnit.SECONDS));
+            Bitmap capture = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_USE_ACCESSIBILITY).takeScreenshot();
+            assertNotNull(capture);
+            Bitmap screen = capture.getConfig() == Bitmap.Config.HARDWARE ? capture.copy(Bitmap.Config.ARGB_8888, false) : capture;
+            if (capture != screen) capture.recycle();
+            assertNotNull(screen);
+            try {
+                int x = position[0], y = position[1];
+                int[] samples = {screen.getPixel(x, position[2]), screen.getPixel(x, y - 1), screen.getPixel(x, y), screen.getPixel(x, y + 1),
+                        patch.getPixel(0, 0), patch.getPixel(0, 1), patch.getPixel(0, 2)};
+                instrumentation.checkpoint("sheet backdrop/control, screen[-2,-1,0], surface[-2,-1,0]="
+                        + Arrays.toString(Arrays.stream(samples).mapToObj(Integer::toHexString).toArray()));
+                return samples;
+            } finally {
+                screen.recycle();
+            }
+        } finally {
+            patch.recycle();
+        }
+    }
+
+    @Test
+    public void profileStyleSheetLastRowDoesNotRevealTheBackdrop() throws Exception {
+        View backdrop = onUi(() -> {
+            View view = new View(activity);
+            activity.addContentView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            return view;
+        });
+        BottomSheet sheet = null;
+        try {
+            sheet = onUi(() -> {
+                BottomBuilder builder = new BottomBuilder(activity);
+                builder.addTitle("900086");
+                builder.addItem("Copy", R.drawable.msg_copy, null);
+                builder.addItem("Copy link", R.drawable.profile_link, null);
+                builder.addItem("Datacenter", R.drawable.msg_stats, null);
+                return builder.show();
+            });
+            int[] blue = sheetSamples(sheet, backdrop, 0xff0000ff);
+            int[] red = sheetSamples(sheet, backdrop, 0xffff0000);
+            assertTrue("control above the sheet must see the changed backdrop", blue[0] != red[0]);
+            assertEquals(255, blue[5] >>> 24);
+            assertEquals(255, red[5] >>> 24);
+            assertEquals("row before last", blue[1], red[1]);
+            assertEquals("last row before navigation", blue[2], red[2]);
+        } finally {
+            BottomSheet shown = sheet;
+            onUi(() -> {
+                if (shown != null) {
+                    shown.skipDismissAnimation();
+                    shown.dismiss();
+                }
+                AndroidUtilities.removeFromParent(backdrop);
+                return null;
+            });
+        }
     }
 
     private static String photoBounds(PhotoViewer viewer, String stage) throws Exception {

@@ -18,6 +18,16 @@ printf '%s\n' "${apk[@]}" "${tests[@]}" >>"$out/build.txt"
 [[ ${#apk[@]} == 1 && ${#tests[@]} == 1 ]]
 sha256sum "${apk[0]}" | tee -a "$out/build.txt"
 ./gradlew --stop
+# Record the signed packages from the same job as the device run, including the ARM-only flavor.
+tools="$ANDROID_HOME/build-tools/36.0.0"
+normal=(TMessagesProj/build/outputs/apk/normal/staging/*.apk)
+plugin=(TMessagesProj/build/outputs/apk/plugin/staging/*.apk)
+[[ ${#normal[@]} == 4 && ${#plugin[@]} == 2 ]]
+for package in "${normal[@]}" "${plugin[@]}"; do
+    sha256sum "$package"
+    "$tools/apksigner" verify --print-certs "$package" | grep -F 'certificate SHA-256 digest:'
+    "$tools/aapt" dump badging "$package" | grep -E '^(package:|native-code:)'
+done >"$out/packages.txt"
 image='system-images;android-34;google_apis;x86_64'
 sdkmanager 'emulator' "$image"
 avdmanager create avd -n NagramXF_Test34 -k "$image" -d pixel_5 <<<no
