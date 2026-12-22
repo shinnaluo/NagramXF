@@ -27,6 +27,7 @@ import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.telegram.SQLite.SQLiteDatabase;
 import org.telegram.messenger.AndroidUtilities;
+import org.telegram.messenger.ContactsController;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -42,6 +43,7 @@ import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.ActionBarMenuSubItem;
 import org.telegram.ui.ActionBar.ActionBarPopupWindow;
 import org.telegram.ui.ActionBar.Theme;
+import org.telegram.ui.Components.ChatAvatarContainer;
 import org.telegram.ui.Components.EmojiView;
 import org.telegram.ui.Components.ItemOptions;
 import org.telegram.ui.Components.MenuToItemOptions;
@@ -402,6 +404,43 @@ public class CanaryRegressionTest {
     }
 
     @Test
+    public void chatHeaderKeepsKnownNamesAndRefreshesWhenTheContactIndexArrives() throws Exception {
+        onUi(() -> {
+            ChatActivity chat = new ChatActivity(new Bundle());
+            TLRPC.User user = new TLRPC.TL_user();
+            user.id = 900051;
+            user.first_name = "Fixture";
+            user.phone = "12025550147";
+            user.contact = true;
+            chat.currentUser = user;
+            field(ChatActivity.class, "dialog_id").setLong(chat, user.id);
+            chat.avatarContainer = new ChatAvatarContainer(activity, chat, false);
+            ContactsController contacts = ContactsController.getInstance(0);
+            Field loading = field(ContactsController.class, "loadingContacts");
+            boolean before = loading.getBoolean(contacts);
+            TLRPC.TL_contact entry = new TLRPC.TL_contact();
+            entry.user_id = user.id;
+            assertFalse(contacts.contactsDict.containsKey(user.id));
+            try {
+                loading.setBoolean(contacts, false);
+                chat.updateTitle(false);
+                assertEquals("Fixture", chat.avatarContainer.getTitleTextView().getText().toString());
+                user.contact = false;
+                chat.updateTitle(false);
+                String number = chat.avatarContainer.getTitleTextView().getText().toString();
+                assertEquals(user.phone, number.replaceAll("[^0-9]", ""));
+                contacts.contactsDict.put(user.id, entry);
+                chat.didReceivedNotification(NotificationCenter.contactsDidLoad, 0);
+                assertEquals("Fixture", chat.avatarContainer.getTitleTextView().getText().toString());
+            } finally {
+                contacts.contactsDict.remove(user.id);
+                loading.setBoolean(contacts, before);
+            }
+            return null;
+        });
+    }
+
+    @Test
     public void combinedForumListIsolatesReadsDuringTopicSwitches() throws Exception {
         onUi(() -> {
             ChatActivity chat = new ChatActivity(new Bundle());
@@ -409,19 +448,17 @@ public class CanaryRegressionTest {
             chat.currentUser.bot_forum_view = true;
             chat.currentUser.id = 900041;
             field(ChatActivity.class, "dialog_id").setLong(chat, 900041);
-            Method receive = ChatActivity.class.getDeclaredMethod("didReceivedNotification2", int.class, int.class, Object[].class);
-            receive.setAccessible(true);
             MessageObject first = topicMessage(91, 11);
             MessageObject other = topicMessage(92, 12);
             chat.messages.add(other);
             chat.messages.add(first);
-            receive.invoke(chat, NotificationCenter.threadMessagesRead, 0, new Object[]{900041L, 11, 150, 0});
+            chat.didReceivedNotification(NotificationCenter.threadMessagesRead, 0, 900041L, 11, 150, 0);
             assertFalse(first.isUnread());
             assertTrue(other.isUnread());
             assertEquals(0, field(ChatActivity.class, "threadMaxInboxReadId").getInt(chat));
             field(ChatActivity.class, "threadMessageId").setLong(chat, 13);
             field(ChatActivity.class, "clearOnLoad").setBoolean(chat, true);
-            receive.invoke(chat, NotificationCenter.threadMessagesRead, 0, new Object[]{900041L, 13, 160, 0});
+            chat.didReceivedNotification(NotificationCenter.threadMessagesRead, 0, 900041L, 13, 160, 0);
             assertTrue(other.isUnread());
             assertEquals(160, field(ChatActivity.class, "threadMaxInboxReadId").getInt(chat));
             return null;

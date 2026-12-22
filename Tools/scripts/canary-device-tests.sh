@@ -26,23 +26,32 @@ adb start-server
 if adb devices | grep -q '^emulator-'; then echo 'Runner already has an emulator' >>"$out/build.txt"; exit 1; fi
 df -h "$RUNNER_TEMP" >>"$out/build.txt"
 stat -c '%n %U:%G %a' /dev/kvm >>"$out/build.txt"
-emu=("$ANDROID_HOME/emulator/emulator")
-if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
-    # Scope KVM access to this runner's emulator process without changing the device or user permissions.
-    [[ $(stat -c %G /dev/kvm) == kvm ]]
-    emu=(sudo -n -u "$USER" -g kvm -- env "HOME=$HOME" "ANDROID_HOME=$ANDROID_HOME" "ANDROID_AVD_HOME=$ANDROID_AVD_HOME" "PATH=$PATH" "${emu[@]}")
-fi
-"${emu[@]}" -accel-check >>"$out/build.txt" 2>&1
-"${emu[@]}" -avd NagramXF_Test34 -port 5556 -no-window -no-audio -no-snapshot -no-boot-anim \
-    -gpu swiftshader -camera-back none -cores 2 -memory 2048 -accel on >"$out/boot.log" 2>&1 &
-pid=$!
+restore_kvm_group=false
+pid=
 cleanup() {
-    if [[ $? != 0 ]]; then
-        grep -iE 'error|fatal|panic|warning|disk space|accel' "$out/boot.log" | tail -40 >>"$out/build.txt" || true
+    local result=$?
+    if [[ -n "$pid" ]]; then
+        if [[ $result != 0 ]]; then
+            grep -iE 'error|fatal|panic|warning|disk space|accel' "$out/boot.log" | tail -40 >>"$out/build.txt" || true
+        fi
+        kill "$pid" 2>/dev/null || true
     fi
-    kill "$pid" 2>/dev/null || true
+    if [[ $restore_kvm_group == true ]]; then
+        sudo -n chgrp kvm /dev/kvm
+    fi
 }
 trap cleanup EXIT
+if [[ ! -r /dev/kvm || ! -w /dev/kvm ]]; then
+    # Keep mode 0660 and let only the hosted runner group use KVM for this step.
+    [[ $(stat -c '%U:%G:%a' /dev/kvm) == root:kvm:660 ]]
+    sudo -n chgrp "$(id -gn)" /dev/kvm 2>>"$out/build.txt"
+    restore_kvm_group=true
+fi
+emulator -accel-check >>"$out/build.txt" 2>&1
+emulator -list-avds >>"$out/build.txt" 2>&1
+emulator -avd NagramXF_Test34 -port 5556 -no-window -no-audio -no-snapshot -no-boot-anim \
+    -gpu swiftshader -camera-back none -cores 2 -memory 2048 -accel on >"$out/boot.log" 2>&1 &
+pid=$!
 for ((i=0; i<180; i++)); do
     if ! kill -0 "$pid" 2>/dev/null; then tail -60 "$out/boot.log"; exit 1; fi
     if [[ $(adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true) == 1 ]]; then break; fi
@@ -51,10 +60,13 @@ done
 [[ $i -lt 180 ]] || { tail -60 "$out/boot.log"; exit 1; }
 [[ $(adb -s "$serial" emu avd name | tr -d '\r' | sed -n '1p') == NagramXF_Test34 ]]
 adb -s "$serial" shell getprop ro.build.fingerprint | tee -a "$out/build.txt"
-adb -s "$serial" install "${apk[0]}" 2>&1 | tee -a "$out/build.txt"
+adb -s "$serial" install -t "${apk[0]}" 2>&1 | tee -a "$out/build.txt"
 adb -s "$serial" install -t "${tests[0]}" 2>&1 | tee -a "$out/build.txt"
 runner=$(adb -s "$serial" shell pm list instrumentation | tr -d '\r' | sed -n 's/^instrumentation:\([^ ]*\/androidx.test.runner.AndroidJUnitRunner\) (target=fork.risin42.nagramx)$/\1/p')
 [[ -n "$runner" ]]
-adb -s "$serial" shell am instrument -w -r -e freshAvd true "$runner" | tee "$out/results.txt"
 expected=$(grep -c '^    @Test$' TMessagesProj/src/androidTest/java/org/telegram/ui/CanaryRegressionTest.java)
-grep -Fq "OK ($expected tests)" "$out/results.txt"
+if ! timeout 480 adb -s "$serial" shell am instrument -w -r -e freshAvd true "$runner" 2>&1 | tee "$out/results.txt" ||
+        ! grep -Fq "OK ($expected tests)" "$out/results.txt"; then
+    adb -s "$serial" logcat -d -b crash -v brief | grep -E 'FATAL EXCEPTION|Process: fork\.risin42\.nagramx|[[:alnum:].]+(Error|Exception):|at (org\.telegram|xyz\.nextalone|tw\.nekomimi|androidx\.test)\.' | tail -80 >"$out/crash.txt" || true
+    exit 1
+fi
