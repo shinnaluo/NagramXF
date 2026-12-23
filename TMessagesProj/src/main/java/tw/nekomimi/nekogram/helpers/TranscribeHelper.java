@@ -54,7 +54,7 @@ import tw.nekomimi.nekogram.utils.HttpClient;
 import xyz.nextalone.nagram.NaConfig;
 
 public class TranscribeHelper {
-    private static final Gson gson = GSON;
+    private static final Gson gson = new Gson();
     private static final ExecutorService executorService = Executors.newCachedThreadPool();
     public static final int TRANSCRIBE_AUTO = 0;
     // public static final int TRANSCRIBE_PREMIUM = 1;
