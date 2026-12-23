@@ -10,6 +10,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.widget.LinearLayout;
 
+import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
@@ -21,20 +22,27 @@ import org.json.JSONException;
 import org.json.JSONObject;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.ChatObject;
+import org.telegram.messenger.MessagesController;
+import org.telegram.messenger.UserConfig;
+import org.telegram.messenger.UserObject;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.R;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.CheckBoxCell;
 import org.telegram.ui.Components.LayoutHelper;
+import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.List;
 import java.util.function.Function;
 
 import kotlin.text.StringsKt;
@@ -135,9 +143,11 @@ public final class SettingsBackupHelper {
         spToJSON("pillstackconfig", configJson, null, includeApiKeys);
         spToJSON("aichatconfig", configJson, includeApiKeys ? null : key -> !"services".equals(key), true);
         spToJSON("ayughostexclusionsconfig", configJson, null, includeApiKeys);
-        // nxf: 通知设置（含每个账号的通知开关、会话例外、提示音）以前完全没有进备份，
+        // nxf: 通知设置（每账号的通知开关、会话例外、提示音）以前完全没有进备份
         // 这里把 notifications0 / notifications1 ... 这些偏好文件一并导出
         backupNotificationPreferences(configJson);
+
+        augmentWithDialogIndex(configJson);
 
         return configJson.toString(indentSpaces);
     }
@@ -256,8 +266,13 @@ public final class SettingsBackupHelper {
                 BookmarksHelper.KEY_PREFIX
         };
 
+        applyDialogIndex(configJson);
+
         for (Map.Entry<String, JsonElement> element : configJson.entrySet()) {
             String spName = element.getKey();
+            if (DIALOG_INDEX.equals(spName)) {
+                continue;
+            }
             if (!element.getValue().isJsonObject()) {
                 throw new JSONException("Invalid settings object for " + spName);
             }
@@ -327,6 +342,312 @@ public final class SettingsBackupHelper {
             }
             editor.commit();
         }
+    }
+
+    private static final String DIALOG_INDEX = "nxf_dialog_index";
+
+    /** 导入时把旧账号的会话 ID 换成当前账号的对应 ID，换账号也能还原 */
+    private static void augmentWithDialogIndex(JSONObject configJson) {
+        try {
+            JSONObject nkmr = configJson.optJSONObject("nkmrcfg");
+            if (nkmr == null) {
+                return;
+            }
+            HashSet<Long> ids = new HashSet<>();
+            collectLongArray(nkmr.optJSONArray("RegexFiltersExcludedDialogs"), ids);
+            collectLongArray(nkmr.optJSONArray("BlockedChannelsData"), ids);
+            collectLongField(nkmr.optJSONArray("RegexChatFiltersData"), "dialogId", ids);
+            collectLongField(nkmr.optJSONArray("RegexFiltersExcludedEntriesData"), "dialogId", ids);
+            collectLongField(nkmr.optJSONArray("CustomFilteredUsersData"), "id", ids);
+            java.util.Iterator<String> keys = nkmr.keys();
+            while (keys.hasNext()) {
+                Long id = extractDialogId(keys.next());
+                if (id != null) {
+                    ids.add(id);
+                }
+            }
+            if (ids.isEmpty()) {
+                return;
+            }
+            MessagesController controller = MessagesController.getInstance(UserConfig.selectedAccount);
+            JSONObject index = new JSONObject();
+            for (Long id : ids) {
+                JSONObject info = describeDialog(controller, id);
+                if (info != null) {
+                    index.put(String.valueOf(id), info);
+                }
+            }
+            if (index.length() > 0) {
+                configJson.put(DIALOG_INDEX, index);
+            }
+        } catch (Exception ignore) {
+        }
+    }
+
+    private static JSONObject describeDialog(MessagesController controller, long dialogId) {
+        try {
+            JSONObject info = new JSONObject();
+            TLRPC.User user = controller.getUser(dialogId);
+            if (user != null) {
+                String username = UserObject.getPublicUsername(user);
+                String title = UserObject.getUserName(user);
+                info.put("type", "user");
+                if (title != null) {
+                    info.put("title", title);
+                }
+                if (username != null && !username.isEmpty()) {
+                    info.put("username", username);
+                }
+                if (user.phone != null && !user.phone.isEmpty()) {
+                    info.put("phone", user.phone);
+                }
+                return info;
+            }
+            TLRPC.Chat chat = controller.getChat(dialogId);
+            if (chat != null) {
+                String username = ChatObject.getPublicUsername(chat);
+                info.put("type", chat.megagroup ? "group" : "channel");
+                if (chat.title != null) {
+                    info.put("title", chat.title);
+                }
+                if (username != null && !username.isEmpty()) {
+                    info.put("username", username);
+                }
+                return info;
+            }
+        } catch (Exception ignore) {
+        }
+        return null;
+    }
+
+    private static void collectLongArray(JSONArray array, HashSet<Long> ids) {
+        if (array == null) {
+            return;
+        }
+        for (int i = 0; i < array.length(); i++) {
+            long id = toLong(array.opt(i));
+            if (id != 0) {
+                ids.add(id);
+            }
+        }
+    }
+
+    private static void collectLongField(JSONArray array, String field, HashSet<Long> ids) {
+        if (array == null) {
+            return;
+        }
+        for (int i = 0; i < array.length(); i++) {
+            JSONObject item = array.optJSONObject(i);
+            if (item == null) {
+                continue;
+            }
+            long id = toLong(item.opt(field));
+            if (id != 0) {
+                ids.add(id);
+            }
+        }
+    }
+
+    private static long toLong(Object value) {
+        if (value instanceof Number) {
+            return ((Number) value).longValue();
+        }
+        if (value instanceof String) {
+            try {
+                return Long.parseLong((String) value);
+            } catch (Exception ignore) {
+            }
+        }
+        return 0L;
+    }
+
+    /** 导入时把旧账号的会话 ID 换成当前账号的对应 ID，换账号也能还原 */
+    private static Long extractDialogId(String key) {
+        int[] run = longestDigitRun(key);
+        if (run == null) {
+            return null;
+        }
+        try {
+            long id = Long.parseLong(key.substring(run[0], run[1]));
+            return id != 0 ? id : null;
+        } catch (Exception ignore) {
+            return null;
+        }
+    }
+
+    private static int[] longestDigitRun(String text) {
+        int bestStart = -1, bestEnd = -1;
+        int i = 0, length = text.length();
+        while (i < length) {
+            if (Character.isDigit(text.charAt(i))) {
+                int start = i;
+                while (i < length && Character.isDigit(text.charAt(i))) {
+                    i++;
+                }
+                if (start > 0 && i - start >= 6 && i - start > bestEnd - bestStart) {
+                    bestStart = start;
+                    bestEnd = i;
+                }
+            } else {
+                i++;
+            }
+        }
+        return bestStart >= 0 ? new int[]{bestStart, bestEnd} : null;
+    }
+
+    /** 导入时把旧账号的会话 ID 换成当前账号的对应 ID，换账号也能还原 */
+    private static void applyDialogIndex(JsonObject configJson) {
+        try {
+            JsonElement indexElement = configJson.get(DIALOG_INDEX);
+            if (indexElement == null || !indexElement.isJsonObject()) {
+                return;
+            }
+            JsonElement nkmrElement = configJson.get("nkmrcfg");
+            if (nkmrElement == null || !nkmrElement.isJsonObject()) {
+                return;
+            }
+            JsonObject nkmr = nkmrElement.getAsJsonObject();
+            HashMap<Long, Long> remap = buildDialogRemap(indexElement.getAsJsonObject());
+            if (remap.isEmpty()) {
+                return;
+            }
+            remapLongArray(nkmr, "RegexFiltersExcludedDialogs", remap);
+            remapLongArray(nkmr, "BlockedChannelsData", remap);
+            remapLongField(nkmr, "RegexChatFiltersData", "dialogId", remap);
+            remapLongField(nkmr, "RegexFiltersExcludedEntriesData", "dialogId", remap);
+            remapLongField(nkmr, "CustomFilteredUsersData", "id", remap);
+            JsonObject rebuilt = new JsonObject();
+            for (Map.Entry<String, JsonElement> entry : nkmr.entrySet()) {
+                rebuilt.add(remapKey(entry.getKey(), remap), entry.getValue());
+            }
+            configJson.add("nkmrcfg", rebuilt);
+        } catch (Exception ignore) {
+        }
+    }
+
+    private static HashMap<Long, Long> buildDialogRemap(JsonObject index) {
+        HashMap<Long, Long> remap = new HashMap<>();
+        MessagesController controller = MessagesController.getInstance(UserConfig.selectedAccount);
+        HashMap<String, Long> byUsername = new HashMap<>();
+        HashMap<String, ArrayList<Long>> byTitle = new HashMap<>();
+        for (TLRPC.Dialog dialog : new ArrayList<>(controller.dialogs)) {
+            if (dialog == null || dialog.id == 0) {
+                continue;
+            }
+            long id = dialog.id;
+            String username;
+            String title;
+            TLRPC.User user = controller.getUser(id);
+            if (user != null) {
+                username = UserObject.getPublicUsername(user);
+                title = UserObject.getUserName(user);
+            } else {
+                TLRPC.Chat chat = controller.getChat(id);
+                if (chat == null) {
+                    continue;
+                }
+                username = ChatObject.getPublicUsername(chat);
+                title = chat.title;
+            }
+            if (username != null && !username.isEmpty()) {
+                byUsername.put(username.toLowerCase(), id);
+            }
+            if (title != null && !title.isEmpty()) {
+                String titleKey = title.toLowerCase();
+                ArrayList<Long> list = byTitle.get(titleKey);
+                if (list == null) {
+                    list = new ArrayList<>();
+                    byTitle.put(titleKey, list);
+                }
+                list.add(id);
+            }
+        }
+        for (Map.Entry<String, JsonElement> entry : index.entrySet()) {
+            long oldId;
+            try {
+                oldId = Long.parseLong(entry.getKey());
+            } catch (Exception ignore) {
+                continue;
+            }
+            if (entry.getValue() == null || !entry.getValue().isJsonObject()) {
+                continue;
+            }
+            JsonObject info = entry.getValue().getAsJsonObject();
+            Long newId = null;
+            String username = info.has("username") ? info.get("username").getAsString() : null;
+            if (username != null && !username.isEmpty()) {
+                newId = byUsername.get(username.toLowerCase());
+            }
+            if (newId == null) {
+                String title = info.has("title") ? info.get("title").getAsString() : null;
+                if (title != null && !title.isEmpty()) {
+                    ArrayList<Long> candidates = byTitle.get(title.toLowerCase());
+                    if (candidates != null && candidates.size() == 1) {
+                        newId = candidates.get(0);
+                    }
+                }
+            }
+            if (newId != null && newId.longValue() != oldId) {
+                remap.put(oldId, newId);
+            }
+        }
+        return remap;
+    }
+
+    private static void remapLongArray(JsonObject object, String key, HashMap<Long, Long> remap) {
+        JsonElement element = object.get(key);
+        if (element == null || !element.isJsonArray()) {
+            return;
+        }
+        JsonArray source = element.getAsJsonArray();
+        JsonArray target = new JsonArray();
+        for (JsonElement item : source) {
+            Long mapped = null;
+            if (item != null && item.isJsonPrimitive()) {
+                long id = toLong(item.getAsString());
+                mapped = remap.get(id);
+            }
+            if (mapped != null) {
+                target.add(new JsonPrimitive(mapped));
+            } else {
+                target.add(item);
+            }
+        }
+        object.add(key, target);
+    }
+
+    private static void remapLongField(JsonObject object, String key, String field, HashMap<Long, Long> remap) {
+        JsonElement element = object.get(key);
+        if (element == null || !element.isJsonArray()) {
+            return;
+        }
+        for (JsonElement item : element.getAsJsonArray()) {
+            if (item == null || !item.isJsonObject()) {
+                continue;
+            }
+            JsonObject entry = item.getAsJsonObject();
+            JsonElement fieldElement = entry.get(field);
+            if (fieldElement == null || !fieldElement.isJsonPrimitive()) {
+                continue;
+            }
+            long id = toLong(fieldElement.getAsString());
+            Long mapped = remap.get(id);
+            if (mapped != null) {
+                entry.add(field, new JsonPrimitive(mapped));
+            }
+        }
+    }
+
+    private static String remapKey(String key, HashMap<Long, Long> remap) {
+        int[] run = longestDigitRun(key);
+        if (run == null) {
+            return key;
+        }
+        Long mapped = remap.get(toLong(key.substring(run[0], run[1])));
+        if (mapped == null) {
+            return key;
+        }
+        return key.substring(0, run[0]) + mapped + key.substring(run[1]);
     }
 
     public static void backupSettings(Context context, Theme.ResourcesProvider resourceProvider) {

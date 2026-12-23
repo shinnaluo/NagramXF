@@ -45,6 +45,7 @@ public class AyuFilter {
     private static volatile HashMap<Long, CustomFilteredUser> customFilteredUsersData;
     // 排除会话列表只读缓存：isFiltered() 每条消息、每帧布局都会查它，
     // 之前每次调用都 new Gson().fromJson() 解析配置串，长列表中会直接拖慢滚动。
+    private static volatile ArrayList<ExcludedFilterEntry> excludedEntriesCache;
     private static volatile HashSet<Long> excludedDialogs;
 
 
@@ -791,6 +792,15 @@ public class AyuFilter {
 
 
     public static ArrayList<ExcludedFilterEntry> getExcludedFilterEntries() {
+        // 偏好里的快照是权威来源，换账号/还原备份后靠它恢复；数据库只当兼容层
+        ArrayList<ExcludedFilterEntry> fromPrefs = loadExcludedFilterEntriesFromPrefs();
+        if (!fromPrefs.isEmpty()) {
+            excludedEntriesCache = fromPrefs;
+            return fromPrefs;
+        }
+        if (excludedEntriesCache != null) {
+            return excludedEntriesCache;
+        }
         ArrayList<ExcludedFilterEntry> out = new ArrayList<>();
         RegexFilterDao dao = AyuData.getRegexFilterDao();
         if (dao == null) {
@@ -807,7 +817,40 @@ public class AyuFilter {
         } catch (Exception e) {
             FileLog.e("AyuFilter.getExcludedFilterEntries", e);
         }
+        if (!out.isEmpty()) {
+            saveExcludedEntries(out);
+        }
         return out;
+    }
+
+    private static ArrayList<ExcludedFilterEntry> loadExcludedFilterEntriesFromPrefs() {
+        ArrayList<ExcludedFilterEntry> out = new ArrayList<>();
+        try {
+            String str = NaConfig.INSTANCE.getRegexFiltersExcludedEntriesData().String();
+            if (TextUtils.isEmpty(str) || "[]".equals(str)) {
+                return out;
+            }
+            ExcludedFilterEntry[] arr = new Gson().fromJson(str, ExcludedFilterEntry[].class);
+            if (arr != null) {
+                for (ExcludedFilterEntry entry : arr) {
+                    if (entry != null && entry.dialogId != 0L && !TextUtils.isEmpty(entry.filterId)) {
+                        out.add(entry);
+                    }
+                }
+            }
+        } catch (Exception e) {
+            FileLog.e("AyuFilter.loadExcludedFilterEntriesFromPrefs", e);
+        }
+        return out;
+    }
+
+    private static void saveExcludedEntries(ArrayList<ExcludedFilterEntry> entries) {
+        excludedEntriesCache = new ArrayList<>(entries);
+        try {
+            NaConfig.INSTANCE.getRegexFiltersExcludedEntriesData().setConfigString(new Gson().toJson(entries));
+        } catch (Exception e) {
+            FileLog.e("AyuFilter.saveExcludedEntries", e);
+        }
     }
 
     private static HashMap<Long, HashSet<String>> getExcludedSharedFilterIdsByDialog() {
@@ -882,19 +925,28 @@ public class AyuFilter {
     }
 
     private static void addSharedFilterExclusion(long dialogId, String filterId) {
-        RegexFilterDao dao = AyuData.getRegexFilterDao();
-        if (dao == null) return;
-        try {
-            if (dao.isExcluded(dialogId, filterId)) {
+        ArrayList<ExcludedFilterEntry> entries = new ArrayList<>(getExcludedFilterEntries());
+        for (ExcludedFilterEntry entry : entries) {
+            if (entry != null && entry.dialogId == dialogId && filterId.equals(entry.filterId)) {
                 return;
             }
-            RegexFilterGlobalExclusion row = new RegexFilterGlobalExclusion();
-            row.dialogId = dialogId;
-            row.filterId = filterId;
-            dao.insertExclusion(row);
-        } catch (Exception e) {
-            FileLog.e("AyuFilter.addSharedFilterExclusion", e);
         }
+        RegexFilterDao dao = AyuData.getRegexFilterDao();
+        if (dao != null) {
+            try {
+                RegexFilterGlobalExclusion row = new RegexFilterGlobalExclusion();
+                row.dialogId = dialogId;
+                row.filterId = filterId;
+                dao.insertExclusion(row);
+            } catch (Exception e) {
+                FileLog.e("AyuFilter.addSharedFilterExclusion", e);
+            }
+        }
+        ExcludedFilterEntry added = new ExcludedFilterEntry();
+        added.dialogId = dialogId;
+        added.filterId = filterId;
+        entries.add(added);
+        saveExcludedEntries(entries);
         synchronized (cacheLock) {
             excludedSharedFilterIdsByDialog = null;
             AyuFilterCache.clearAll();
@@ -902,12 +954,21 @@ public class AyuFilter {
     }
 
     private static void removeSharedFilterExclusion(long dialogId, String filterId) {
+        ArrayList<ExcludedFilterEntry> entries = new ArrayList<>(getExcludedFilterEntries());
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            ExcludedFilterEntry entry = entries.get(i);
+            if (entry != null && entry.dialogId == dialogId && filterId.equals(entry.filterId)) {
+                entries.remove(i);
+            }
+        }
+        saveExcludedEntries(entries);
         RegexFilterDao dao = AyuData.getRegexFilterDao();
-        if (dao == null) return;
-        try {
-            dao.deleteExclusion(dialogId, filterId);
-        } catch (Exception e) {
-            FileLog.e("AyuFilter.removeSharedFilterExclusion", e);
+        if (dao != null) {
+            try {
+                dao.deleteExclusion(dialogId, filterId);
+            } catch (Exception e) {
+                FileLog.e("AyuFilter.removeSharedFilterExclusion", e);
+            }
         }
         synchronized (cacheLock) {
             excludedSharedFilterIdsByDialog = null;
@@ -919,6 +980,14 @@ public class AyuFilter {
         if (TextUtils.isEmpty(filterId)) {
             return;
         }
+        ArrayList<ExcludedFilterEntry> entries = new ArrayList<>(getExcludedFilterEntries());
+        for (int i = entries.size() - 1; i >= 0; i--) {
+            ExcludedFilterEntry entry = entries.get(i);
+            if (entry != null && filterId.equals(entry.filterId)) {
+                entries.remove(i);
+            }
+        }
+        saveExcludedEntries(entries);
         RegexFilterDao dao = AyuData.getRegexFilterDao();
         if (dao != null) {
             try {
@@ -948,6 +1017,7 @@ public class AyuFilter {
         NaConfig.INSTANCE.getRegexFiltersExcludedEntriesData().setConfigString("[]");
         NaConfig.INSTANCE.getRegexFiltersExcludedDialogs().setConfigString("[]");
         excludedDialogs = null;
+        excludedEntriesCache = null;
         NaConfig.INSTANCE.getCustomFilteredUsersData().setConfigString("[]");
         synchronized (cacheLock) {
             customFilteredUsers = new HashSet<>();
