@@ -157,6 +157,9 @@ android {
     // emoji.pack is mmap'd via AssetManager.openFd; compressed assets have no fd
     androidResources {
         noCompress += "pack"
+        // 只内置简体中文与英文。arsc 里 90 个语言配置每种约占 256KB，
+        // 裁掉其余 88 种可让 resources.arsc 从 24MB 降到 1MB 以内。
+        localeFilters += ['zh-rCN', 'en']
     }
 
     buildFeatures {
