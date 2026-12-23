@@ -9,6 +9,7 @@ import static org.junit.Assert.assertTrue;
 import android.app.Activity;
 import android.app.Notification;
 import android.app.UiAutomation;
+import android.content.ContentUris;
 import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.PackageManager;
@@ -20,10 +21,12 @@ import android.graphics.Matrix;
 import android.graphics.Rect;
 import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.SystemClock;
+import android.provider.MediaStore;
 import android.text.Layout;
 import android.text.SpannableString;
 import android.text.Spanned;
@@ -123,7 +126,9 @@ import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.math.BigInteger;
 import java.nio.file.Files;
+import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
@@ -367,6 +372,197 @@ public class CanaryRegressionTest {
             }
             return null;
         });
+    }
+
+    private interface VideoCheck {
+        void run(PhotoViewer viewer, File otherQuality) throws Exception;
+    }
+
+    private static TLRPC.Document localVideo(int height, File file) throws Exception {
+        try (InputStream stream = instrumentation.getContext().getAssets().open("viewer-" + height + "p.mp4");
+             FileOutputStream output = new FileOutputStream(file)) {
+            stream.transferTo(output);
+        }
+        TLRPC.Document document = video(height);
+        document.localPath = file.getAbsolutePath();
+        document.size = file.length();
+        document.attributes.get(0).w = height == 720 ? 1080 : 1920;
+        return document;
+    }
+
+    private static void withLocalVideo(int preset, VideoCheck check) throws Exception {
+        int previous = NaConfig.INSTANCE.getDefaultHlsVideoQuality().Int();
+        File full = File.createTempFile("viewer-original-", ".mp4", activity.getCacheDir());
+        File low = File.createTempFile("viewer-alternate-", ".mp4", activity.getCacheDir());
+        PhotoViewer viewer = onUi(PhotoViewer::new);
+        try {
+            TLRPC.TL_message source = revision(900188, "", false);
+            source.media = new TLRPC.TL_messageMediaDocument();
+            source.media.document = localVideo(1080, full);
+            source.media.alt_documents.add(localVideo(720, low));
+            File playing = preset == 4 ? low : full;
+            source.attachPath = playing.getAbsolutePath();
+            CountDownLatch opened = new CountDownLatch(1);
+            onUi(() -> {
+                NaConfig.INSTANCE.getDefaultHlsVideoQuality().changed(preset);
+                MessageObject message = new MessageObject(0, source, false, false);
+                assertTrue(message.hasVideoQualities());
+                assertEquals(playing.getPath(), VideoPlayer.getDefaultSavedQuality(message.videoQualities).getDownloadDocument().localPath);
+                viewer.setParentActivity(activity);
+                // A zero dialog suppresses requests for adjacent media. Playback uses only the local attachment.
+                assertTrue(viewer.openPhoto(message, 0L, 0L, 0L, new PhotoViewer.EmptyPhotoViewerProvider() {
+                    @Override public void onOpen() { opened.countDown(); }
+                }, true));
+                assertEquals(Uri.fromFile(playing), field(PhotoViewer.class, "currentPlayingVideoFile").get(viewer));
+                return null;
+            });
+            assertTrue("viewer opened", opened.await(10, TimeUnit.SECONDS));
+            Field firstFrame = field(PhotoViewer.class, "firstFrameRendered");
+            awaitStableFrames("local video rendered", () -> {
+                try { return firstFrame.getBoolean(viewer); } catch (IllegalAccessException e) { return false; }
+            });
+            onUi(() -> {
+                viewer.getVideoPlayer().pause();
+                instrumentation.checkpoint("viewer preset=" + preset + " firstFrame=true bytes=" + playing.length());
+                return null;
+            });
+            check.run(viewer, playing == full ? low : full);
+        } finally {
+            boolean closing = onUi(() -> {
+                NaConfig.INSTANCE.getDefaultHlsVideoQuality().changed(previous);
+                if (!viewer.isVisible()) return false;
+                viewer.closePhoto(false, false);
+                return true;
+            });
+            if (closing) awaitStableFrames("viewer closed", () -> !viewer.isVisible());
+            Files.deleteIfExists(low.toPath());
+            Files.deleteIfExists(full.toPath());
+        }
+    }
+
+    private static ActionBarMenuItem openVideoMenu(PhotoViewer viewer, String name) throws Exception {
+        ActionBarMenuItem menu = onUi(() -> {
+            ActionBarMenuItem item = (ActionBarMenuItem) field(PhotoViewer.class, name).get(viewer);
+            assertTrue(name, item.isShown() && item.performClick());
+            return item;
+        });
+        long start = SystemClock.uptimeMillis();
+        awaitStableFrames(name, () -> menu.isSubMenuShowing() && menu.getPopupLayout().isShown()
+                && SystemClock.uptimeMillis() - start >= 550);
+        return menu;
+    }
+
+    @Test
+    public void mountedPlaybackMenusHaveNoBrightSeparatorOnTheDisplay() throws Exception {
+        withLocalVideo(1, (viewer, other) -> {
+            for (String gapName : new String[]{"speedGap", "galleryGap"}) {
+                ActionBarMenuItem menu = openVideoMenu(viewer, gapName.equals("speedGap") ? "videoItem" : "menuItem");
+                int[] bounds = onUi(() -> {
+                    View gap = (View) field(PhotoViewer.class, gapName).get(viewer);
+                    assertTrue(gapName, gap.isShown() && gap.getWidth() > 0 && gap.getHeight() > 0);
+                    int[] xy = new int[2];
+                    gap.getLocationOnScreen(xy);
+                    return new int[]{xy[0], xy[1], gap.getWidth(), gap.getHeight()};
+                });
+                Bitmap capture = instrumentation.getUiAutomation(UiAutomation.FLAG_DONT_USE_ACCESSIBILITY).takeScreenshot();
+                assertNotNull(capture);
+                Bitmap screen = capture.getConfig() == Bitmap.Config.HARDWARE ? capture.copy(Bitmap.Config.ARGB_8888, false) : capture;
+                if (screen != capture) capture.recycle();
+                try {
+                    int peak = 0;
+                    for (int y = 0; y < bounds[3]; y++) {
+                        for (int x = bounds[2] / 4; x < bounds[2] * 3 / 4; x++) {
+                            int pixel = screen.getPixel(bounds[0] + x, bounds[1] + y);
+                            peak = Math.max(peak, Math.max(pixel >> 16 & 255, Math.max(pixel >> 8 & 255, pixel & 255)));
+                        }
+                    }
+                    instrumentation.checkpoint("viewer gap=" + gapName + " bounds=" + Arrays.toString(bounds) + " peak=" + peak);
+                    assertTrue(gapName, peak > 0 && peak < 64);
+                } finally {
+                    screen.recycle();
+                    onUi(() -> { menu.closeSubMenu(); return null; });
+                }
+                awaitStableFrames("menu closed", () -> !menu.getPopupLayout().isAttachedToWindow());
+            }
+        });
+    }
+
+    private static Uri savedVideo(String folder) {
+        Uri videos = MediaStore.Video.Media.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY);
+        try (var rows = activity.getContentResolver().query(videos, new String[]{MediaStore.Video.Media._ID},
+                MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " + MediaStore.MediaColumns.OWNER_PACKAGE_NAME + "=?",
+                new String[]{"Movies/" + folder + "/", activity.getPackageName()}, null)) {
+            assertNotNull(rows);
+            if (!rows.moveToFirst()) return null;
+            assertEquals("only one gallery copy", 1, rows.getCount());
+            return ContentUris.withAppendedId(videos, rows.getLong(0));
+        }
+    }
+
+    @Test
+    public void galleryWritesSelectedBytesInsteadOfThePlayingPreset() throws Exception {
+        String previous = NekoConfig.customSavePath.String();
+        try {
+            for (int preset : new int[]{4, 1}) {
+                withLocalVideo(preset, (viewer, selected) -> {
+                    int height = preset == 4 ? 1080 : 720;
+                    String folder = "Canary-" + SystemClock.elapsedRealtimeNanos();
+                    NekoConfig.customSavePath.changed(folder);
+                    assertNull(savedVideo(folder));
+                    ActionBarMenuItem menu = openVideoMenu(viewer, "menuItem");
+                    CountDownLatch opened = new CountDownLatch(1);
+                    onUi(() -> {
+                        menu.getPopupLayout().getSwipeBack().setOnForegroundOpenFinished(opened::countDown);
+                        View save = (View) field(PhotoViewer.class, "galleryButton").get(viewer);
+                        assertTrue(save.isShown() && save.performClick());
+                        return null;
+                    });
+                    assertTrue("quality chooser", opened.await(10, TimeUnit.SECONDS));
+                    assertNull("no implicit write", savedVideo(folder));
+                    onUi(() -> {
+                        var chooser = (ChooseDownloadQualityLayout) field(PhotoViewer.class, "chooseDownloadQualityLayout").get(viewer);
+                        assertEquals(2, chooser.buttonsLayout.getChildCount());
+                        String label = LocaleController.formatString(R.string.QualitySaveIn, height);
+                        for (int i = 0; i < 2; i++) {
+                            var row = (ActionBarMenuSubItem) chooser.buttonsLayout.getChildAt(i);
+                            if (row.getTextView().getText().toString().startsWith(label)) {
+                                assertTrue(row.isShown() && row.performClick());
+                                return null;
+                            }
+                        }
+                        throw new AssertionError("Missing " + height + "p row");
+                    });
+                    // MediaStore publishes the row before the writer closes its output stream.
+                    long deadline = SystemClock.uptimeMillis() + 10000;
+                    byte[] expected = Files.readAllBytes(selected.toPath());
+                    byte[] actual = null;
+                    Uri output = null;
+                    while (SystemClock.uptimeMillis() < deadline) {
+                        output = savedVideo(folder);
+                        if (output != null) {
+                            try (InputStream input = activity.getContentResolver().openInputStream(output)) {
+                                actual = input.readAllBytes();
+                            }
+                            if (actual.length >= expected.length) break;
+                        }
+                        SystemClock.sleep(100);
+                    }
+                    assertNotNull("gallery output", output);
+                    try (MediaMetadataRetriever metadata = new MediaMetadataRetriever()) {
+                        metadata.setDataSource(activity, output);
+                        String width = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
+                        String savedHeight = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
+                        byte[] hash = MessageDigest.getInstance("SHA-256").digest(actual);
+                        instrumentation.checkpoint("gallery preset=" + preset + " selected=" + height + "p saved=" + width + "x" + savedHeight
+                                + " bytes=" + actual.length + " sha256=" + String.format("%064x", new BigInteger(1, hash)));
+                        assertEquals(String.valueOf(height), savedHeight);
+                        assertTrue("selected file differs", Arrays.equals(expected, actual));
+                    }
+                });
+            }
+        } finally {
+            NekoConfig.customSavePath.changed(previous);
+        }
     }
 
     @Test
@@ -1015,7 +1211,8 @@ public class CanaryRegressionTest {
         long user = UserConfig.getInstance(0).getClientUserId();
         assertEquals(0L, user);
         var dao = AyuData.getDeletedMessageDao();
-        assertEquals(0, dao.countByDialog(user, dialog));
+        AyuMessagesController archive = AyuMessagesController.getInstance();
+        assertEquals(0, archive.getDeletedCount(user, dialog, 0, ""));
         try {
             for (int id : new int[]{41, 42}) {
                 DeletedMessage row = new DeletedMessage();
@@ -1027,7 +1224,7 @@ public class CanaryRegressionTest {
                 row.entityCreateDate = row.date + 600;
                 assertTrue(dao.insert(row) > 0);
             }
-            assertEquals(2, dao.countByDialog(user, dialog));
+            assertEquals(2, archive.getDeletedCount(user, dialog, 0, ""));
             for (boolean cache : new boolean[]{false, true}) {
                 for (int supplied : new int[]{0, 1, 2}) {
                     TLRPC.TL_messages_messages response = new TLRPC.TL_messages_messages();
@@ -1880,6 +2077,48 @@ public class CanaryRegressionTest {
         MotionEvent event = MotionEvent.obtain(down, SystemClock.uptimeMillis(), action,
                 frame.getWidth() / 2f, frame.getHeight() / 2f + AndroidUtilities.dp(offsetDp), 0);
         try { touch.invoke(viewer, event); } finally { event.recycle(); }
+    }
+
+    @Test
+    public void swipingDownAfterFullscreenPlaybackReturnsToSensorOrientation() throws Exception {
+        View root = activity.getWindow().getDecorView();
+        int original = activity.getRequestedOrientation();
+        try {
+            onUi(() -> { activity.setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR); return null; });
+            awaitStableFrames("portrait under sensor policy", () -> root.getHeight() > root.getWidth());
+            withLocalVideo(1, (viewer, other) -> {
+                View frame = onUi(() -> {
+                    View fullscreen = ((View[]) field(PhotoViewer.class, "fullscreenButton").get(viewer))[0];
+                    assertTrue(fullscreen.isShown() && fullscreen.getAlpha() > 0 && fullscreen.performClick());
+                    return viewer.centerImage.getParentView();
+                });
+                awaitStableFrames("landscape video", () -> frame.isAttachedToWindow() && frame.getWidth() > frame.getHeight());
+                onUi(() -> {
+                    int active = activity.getRequestedOrientation();
+                    assertTrue(active == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE || active == ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE);
+                    Method fit = PhotoViewer.class.getDeclaredMethod("getVideoFitHeight");
+                    fit.setAccessible(true);
+                    int height = (int) fit.invoke(viewer);
+                    int distance = 36 + Math.round(frame.getHeight() / (4f * AndroidUtilities.density));
+                    long down = SystemClock.uptimeMillis();
+                    dragImage(viewer, down, MotionEvent.ACTION_DOWN, 0);
+                    dragImage(viewer, down, MotionEvent.ACTION_MOVE, 36);
+                    dragImage(viewer, down, MotionEvent.ACTION_MOVE, distance);
+                    assertTrue("viewer received vertical drag", field(PhotoViewer.class, "draggingDown").getBoolean(viewer));
+                    dragImage(viewer, down, MotionEvent.ACTION_UP, distance);
+                    instrumentation.checkpoint("viewer landscape=" + frame.getWidth() + "x" + frame.getHeight() + " fit=" + height
+                            + " swipeDp=" + distance + " orientation=" + active + "->" + activity.getRequestedOrientation());
+                    assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR, activity.getRequestedOrientation());
+                    return null;
+                });
+                awaitStableFrames("viewer detached after swipe", () -> !frame.isAttachedToWindow() && !viewer.isVisible());
+                awaitStableFrames("portrait after video", () -> root.getHeight() > root.getWidth());
+                instrumentation.checkpoint("viewer restored=" + root.getWidth() + "x" + root.getHeight() + " policy=" + activity.getRequestedOrientation());
+                assertEquals(ActivityInfo.SCREEN_ORIENTATION_SENSOR, activity.getRequestedOrientation());
+            });
+        } finally {
+            onUi(() -> { activity.setRequestedOrientation(original); return null; });
+        }
     }
 
     @Test
