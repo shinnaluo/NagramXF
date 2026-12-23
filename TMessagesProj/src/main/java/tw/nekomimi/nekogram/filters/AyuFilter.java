@@ -43,6 +43,9 @@ public class AyuFilter {
     private static volatile HashSet<Long> blockedChannels;
     private static volatile HashSet<Long> customFilteredUsers;
     private static volatile HashMap<Long, CustomFilteredUser> customFilteredUsersData;
+    // 排除会话列表只读缓存：isFiltered() 每条消息、每帧布局都会查它，
+    // 之前每次调用都 new Gson().fromJson() 解析配置串，长列表中会直接拖慢滚动。
+    private static volatile HashSet<Long> excludedDialogs;
 
 
     public static ArrayList<FilterModel> getRegexFilters() {
@@ -747,6 +750,10 @@ public class AyuFilter {
 
 
     private static HashSet<Long> getExcludedDialogs() {
+        HashSet<Long> cached = excludedDialogs;
+        if (cached != null) {
+            return cached;
+        }
         HashSet<Long> set = new HashSet<>();
         try {
             String str = NaConfig.INSTANCE.getRegexFiltersExcludedDialogs().String();
@@ -757,6 +764,7 @@ public class AyuFilter {
         } catch (Exception e) {
             FileLog.e("AyuFilter.getExcludedDialogs", e);
         }
+        excludedDialogs = set;
         return set;
     }
 
@@ -776,6 +784,7 @@ public class AyuFilter {
             Long[] arr = set.toArray(new Long[0]);
             String str = new Gson().toJson(arr);
             NaConfig.INSTANCE.getRegexFiltersExcludedDialogs().setConfigString(str);
+            excludedDialogs = set;
             AyuFilterCache.clearDialog(dialogId);
         }
     }
@@ -938,6 +947,7 @@ public class AyuFilter {
         NaConfig.INSTANCE.getRegexChatFiltersData().setConfigString("[]");
         NaConfig.INSTANCE.getRegexFiltersExcludedEntriesData().setConfigString("[]");
         NaConfig.INSTANCE.getRegexFiltersExcludedDialogs().setConfigString("[]");
+        excludedDialogs = null;
         NaConfig.INSTANCE.getCustomFilteredUsersData().setConfigString("[]");
         synchronized (cacheLock) {
             customFilteredUsers = new HashSet<>();
