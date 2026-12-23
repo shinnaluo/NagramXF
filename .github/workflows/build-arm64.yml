@@ -1,4 +1,4 @@
-name: Build arm64 (lite + full)
+name: Build arm64 (full)
 
 on:
   push:
@@ -13,7 +13,7 @@ permissions:
 
 jobs:
   build:
-    name: arm64 staging (lite + full)
+    name: arm64 plugin staging
     runs-on: ubuntu-24.04
     env:
       CCACHE_COMPILERCHECK: "%compiler% -dumpmachine; %compiler% -dumpversion"
@@ -90,17 +90,11 @@ jobs:
           java -version
           ./gradlew --version
 
-      - name: Build lite (normal staging, arm64-v8a)
+      - name: Build plugin staging (arm64-v8a)
         run: |
           export BUILD_TIMESTAMP=$(date +%s)
           echo "::add-matcher::.github/android-errors.json"
           chmod +x gradlew
-          ./gradlew :TMessagesProj:assembleNormalStaging --build-cache --stacktrace
-
-      - name: Build full (plugin staging, arm64-v8a)
-        continue-on-error: true
-        run: |
-          export BUILD_TIMESTAMP=$(date +%s)
           ./gradlew :TMessagesProj:assemblePluginStaging --build-cache --stacktrace
 
       - name: List APKs
@@ -108,20 +102,10 @@ jobs:
         run: |
           find TMessagesProj/build/outputs -name "*.apk" -printf "%p  %k KB\n" || true
 
-      - name: Upload lite APK
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: NagramXF-arm64-lite-staging
-          path: TMessagesProj/build/outputs/apk/normal/staging/*.apk
-          if-no-files-found: warn
-          retention-days: 14
-
       - name: Upload full (plugin) APK
-        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: NagramXF-arm64-full-staging
           path: TMessagesProj/build/outputs/apk/plugin/staging/*.apk
-          if-no-files-found: warn
+          if-no-files-found: error
           retention-days: 14
