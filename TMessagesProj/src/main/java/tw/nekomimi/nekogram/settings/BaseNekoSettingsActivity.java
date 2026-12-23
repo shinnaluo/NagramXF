@@ -48,7 +48,6 @@ import org.telegram.ui.Components.RecyclerListView;
 import org.telegram.ui.Components.SizeNotifierFrameLayout;
 import org.telegram.ui.Components.URLSpanNoUnderline;
 
-import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.Locale;
 

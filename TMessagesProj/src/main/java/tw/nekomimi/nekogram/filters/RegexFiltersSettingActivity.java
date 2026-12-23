@@ -66,6 +66,7 @@ import tw.nekomimi.nekogram.utils.HttpClient;
 import xyz.nextalone.nagram.NaConfig;
 
 public class RegexFiltersSettingActivity extends BaseNekoXSettingsActivity {
+    private static final Gson GSON = new Gson();
 
     @Override
     protected boolean useSimpleActionBar() {
@@ -307,7 +308,7 @@ public class RegexFiltersSettingActivity extends BaseNekoXSettingsActivity {
             addPeerUsername(data.peers, entry.dialogId, messagesController);
         }
         data.customFilteredUsersData = AyuFilter.getCustomFilteredUsersDataList();
-        return new Gson().toJson(data);
+        return GSON.toJson(data);
     }
 
     private void showExportSourceChooser(Context context) {
@@ -457,7 +458,7 @@ public class RegexFiltersSettingActivity extends BaseNekoXSettingsActivity {
         ParsedImport out = new ParsedImport();
         try {
             if (json.startsWith("[")) {
-                AyuFilter.FilterModel[] arr = new Gson().fromJson(json, AyuFilter.FilterModel[].class);
+                AyuFilter.FilterModel[] arr = GSON.fromJson(json, AyuFilter.FilterModel[].class);
                 if (arr != null) {
                     out.sharedIncoming = new ArrayList<>();
                     for (AyuFilter.FilterModel m : arr) {
@@ -467,7 +468,7 @@ public class RegexFiltersSettingActivity extends BaseNekoXSettingsActivity {
                     }
                 }
             } else {
-                TransferData data = new Gson().fromJson(json, TransferData.class);
+                TransferData data = GSON.fromJson(json, TransferData.class);
                 if (data != null) {
                     if (data.filters != null) {
                         out.sharedIncoming = new ArrayList<>();

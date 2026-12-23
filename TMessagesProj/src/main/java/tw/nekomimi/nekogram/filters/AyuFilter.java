@@ -36,6 +36,7 @@ import tw.nekomimi.nekogram.helpers.MessageHelper;
 import xyz.nextalone.nagram.NaConfig;
 
 public class AyuFilter {
+    private static final Gson GSON = new Gson();
     private static final Object cacheLock = new Object();
     private static volatile ArrayList<FilterModel> filterModels;
     private static volatile ArrayList<ChatFilterEntry> chatFilterEntries;
@@ -45,7 +46,7 @@ public class AyuFilter {
     private static volatile HashSet<Long> customFilteredUsers;
     private static volatile HashMap<Long, CustomFilteredUser> customFilteredUsersData;
     // 排除会话列表只读缓存：isFiltered() 每条消息、每帧布局都会查它，
-    // 之前每次调用都 new Gson().fromJson() 解析配置串，长列表中会直接拖慢滚动。
+    // 之前每次调用都 GSON.fromJson() 解析配置串，长列表中会直接拖慢滚动。
     private static volatile ArrayList<ExcludedFilterEntry> excludedEntriesCache;
     private static volatile HashSet<Long> excludedDialogs;
 
@@ -97,7 +98,7 @@ public class AyuFilter {
             if (TextUtils.isEmpty(str) || "[]".equals(str)) {
                 return null;
             }
-            FilterModel[] arr = new Gson().fromJson(str, FilterModel[].class);
+            FilterModel[] arr = GSON.fromJson(str, FilterModel[].class);
             if (arr == null || arr.length == 0) {
                 return null;
             }
@@ -163,7 +164,7 @@ public class AyuFilter {
         } catch (Exception e) {
             FileLog.e("AyuFilter.saveFilter", e);
         }
-        NaConfig.INSTANCE.getRegexFiltersData().setConfigString(new Gson().toJson(filterModels1));
+        NaConfig.INSTANCE.getRegexFiltersData().setConfigString(GSON.toJson(filterModels1));
         rebuildCache();
     }
 
@@ -648,7 +649,7 @@ public class AyuFilter {
             if (TextUtils.isEmpty(str) || "[]".equals(str)) {
                 return null;
             }
-            ChatFilterEntry[] arr = new Gson().fromJson(str, ChatFilterEntry[].class);
+            ChatFilterEntry[] arr = GSON.fromJson(str, ChatFilterEntry[].class);
             if (arr == null || arr.length == 0) {
                 return null;
             }
@@ -692,7 +693,7 @@ public class AyuFilter {
         } catch (Exception e) {
             FileLog.e("AyuFilter.saveChatFilterEntries", e);
         }
-        NaConfig.INSTANCE.getRegexChatFiltersData().setConfigString(new Gson().toJson(entries));
+        NaConfig.INSTANCE.getRegexChatFiltersData().setConfigString(GSON.toJson(entries));
         rebuildCache();
     }
 
@@ -783,7 +784,7 @@ public class AyuFilter {
         HashSet<Long> set = new HashSet<>();
         try {
             String str = NaConfig.INSTANCE.getRegexFiltersExcludedDialogs().String();
-            Long[] arr = new Gson().fromJson(str, Long[].class);
+            Long[] arr = GSON.fromJson(str, Long[].class);
             if (arr != null) {
                 set.addAll(Arrays.asList(arr));
             }
@@ -808,7 +809,7 @@ public class AyuFilter {
         }
         if (changed) {
             Long[] arr = set.toArray(new Long[0]);
-            String str = new Gson().toJson(arr);
+            String str = GSON.toJson(arr);
             NaConfig.INSTANCE.getRegexFiltersExcludedDialogs().setConfigString(str);
             excludedDialogs = set;
             AyuFilterCache.clearDialog(dialogId);
@@ -864,7 +865,7 @@ public class AyuFilter {
             if (TextUtils.isEmpty(str) || "[]".equals(str)) {
                 return out;
             }
-            ExcludedFilterEntry[] arr = new Gson().fromJson(str, ExcludedFilterEntry[].class);
+            ExcludedFilterEntry[] arr = GSON.fromJson(str, ExcludedFilterEntry[].class);
             if (arr != null) {
                 for (ExcludedFilterEntry entry : arr) {
                     if (entry != null && entry.dialogId != 0L && !TextUtils.isEmpty(entry.filterId)) {
@@ -881,7 +882,7 @@ public class AyuFilter {
     private static void saveExcludedEntries(ArrayList<ExcludedFilterEntry> entries) {
         excludedEntriesCache = new ArrayList<>(entries);
         try {
-            NaConfig.INSTANCE.getRegexFiltersExcludedEntriesData().setConfigString(new Gson().toJson(entries));
+            NaConfig.INSTANCE.getRegexFiltersExcludedEntriesData().setConfigString(GSON.toJson(entries));
         } catch (Exception e) {
             FileLog.e("AyuFilter.saveExcludedEntries", e);
         }
@@ -1067,7 +1068,7 @@ public class AyuFilter {
                 if (blockedChannels == null) {
                     try {
                         String str = NaConfig.INSTANCE.getBlockedChannelsData().String();
-                        Long[] arr = new Gson().fromJson(str, Long[].class);
+                        Long[] arr = GSON.fromJson(str, Long[].class);
                         blockedChannels = new HashSet<>();
                         if (arr != null) {
                             blockedChannels.addAll(Arrays.asList(arr));
@@ -1093,7 +1094,7 @@ public class AyuFilter {
         HashSet<Long> set = new HashSet<>(getBlockedChannels());
         if (set.add(dialogId)) {
             Long[] arr = set.toArray(new Long[0]);
-            String str = new Gson().toJson(arr);
+            String str = GSON.toJson(arr);
             NaConfig.INSTANCE.getBlockedChannelsData().setConfigString(str);
             synchronized (cacheLock) {
                 blockedChannels = set;
@@ -1105,7 +1106,7 @@ public class AyuFilter {
         HashSet<Long> set = new HashSet<>(getBlockedChannels());
         if (set.remove(dialogId)) {
             Long[] arr = set.toArray(new Long[0]);
-            String str = new Gson().toJson(arr);
+            String str = GSON.toJson(arr);
             NaConfig.INSTANCE.getBlockedChannelsData().setConfigString(str);
             synchronized (cacheLock) {
                 blockedChannels = set;
@@ -1170,7 +1171,7 @@ public class AyuFilter {
             HashMap<Long, CustomFilteredUser> data = new HashMap<>();
             try {
                 String str = NaConfig.INSTANCE.getCustomFilteredUsersData().String();
-                CustomFilteredUser[] arr = new Gson().fromJson(str, CustomFilteredUser[].class);
+                CustomFilteredUser[] arr = GSON.fromJson(str, CustomFilteredUser[].class);
                 if (arr != null) {
                     for (CustomFilteredUser item : arr) {
                         if (item != null && item.id > 0L) {
@@ -1213,7 +1214,7 @@ public class AyuFilter {
             out.add(user);
             resultMap.put(user.id, user);
         }
-        String str = new Gson().toJson(out.toArray(new CustomFilteredUser[0]));
+        String str = GSON.toJson(out.toArray(new CustomFilteredUser[0]));
         NaConfig.INSTANCE.getCustomFilteredUsersData().setConfigString(str);
         synchronized (cacheLock) {
             customFilteredUsers = new HashSet<>(resultMap.keySet());

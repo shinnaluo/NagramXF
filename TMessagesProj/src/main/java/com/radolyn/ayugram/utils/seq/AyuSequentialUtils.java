@@ -199,19 +199,4 @@ public abstract class AyuSequentialUtils {
         return null;
     }
 
-    private static boolean needsLocalCopy(MessageObject messageObject) {
-        if (messageObject == null || messageObject.messageOwner == null) {
-            return false;
-        }
-        if (messageObject.type == MessageObject.TYPE_TEXT || messageObject.isAnimatedEmoji()) {
-            return false;
-        }
-        if (messageObject.isPhoto() || messageObject.isVideo() || messageObject.isGif()) {
-            return true;
-        }
-        if (messageObject.isAyuDeleted()) {
-            return messageObject.getDocument() != null;
-        }
-        return messageObject.getDocument() != null && !messageObject.isSticker() && !messageObject.isAnimatedSticker();
-    }
 }

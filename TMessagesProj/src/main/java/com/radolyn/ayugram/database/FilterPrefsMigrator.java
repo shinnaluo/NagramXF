@@ -16,12 +16,12 @@ import org.telegram.messenger.FileLog;
 
 import java.lang.reflect.Type;
 import java.util.ArrayList;
-import java.util.List;
 import java.util.UUID;
 
 import xyz.nextalone.nagram.NaConfig;
 
 public final class FilterPrefsMigrator {
+    private static final Gson GSON = new Gson();
 
     private static final String MIGRATION_PREFS = "ayu_filter_migration";
     private static final String KEY_DONE = "jsonToRoomDone";
@@ -64,7 +64,7 @@ public final class FilterPrefsMigrator {
                 return;
             }
 
-            Gson gson = new Gson();
+            Gson gson = GSON;
 
             ArrayList<LegacyFilterModel> shared = readList(gson, sharedJson, new TypeToken<ArrayList<LegacyFilterModel>>(){}.getType());
             if (shared != null) {

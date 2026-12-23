@@ -1,6 +1,5 @@
 package tw.nekomimi.nekogram.helpers;
 
-import org.telegram.ui.MainTabsActivity;
 import org.telegram.ui.MainTabsConfigManager;
 
 import java.util.ArrayList;

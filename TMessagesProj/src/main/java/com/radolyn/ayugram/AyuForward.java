@@ -16,7 +16,6 @@ import org.telegram.messenger.Emoji;
 import org.telegram.messenger.FileLoader;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.LocaleController;
-import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessageSuggestionParams;
 import org.telegram.messenger.NotificationCenter;
@@ -445,14 +444,6 @@ public class AyuForward {
         return true;
     }
 
-    private boolean fallbackToText(MessageObject messageObject, String text, long targetDialogId, boolean notify, int scheduleDate, long payStars) {
-        if (TextUtils.isEmpty(text)) {
-            return false;
-        }
-        updateForwardingState(LocaleController.getString(R.string.ForceForwardStatusTextFallback));
-        return sendTextSync(messageObject, text, targetDialogId, notify, scheduleDate, payStars);
-    }
-
     private void prepareGroupState(ArrayList<MessageObject> messages, LongSparseArray<ForwardGroupInfo> groupInfos) {
         for (int i = 0; i < messages.size(); i++) {
             MessageObject messageObject = messages.get(i);
@@ -501,16 +492,6 @@ public class AyuForward {
             }
         }
         return result;
-    }
-
-    private boolean hasUndownloadedAyuDeletedMedia(ArrayList<MessageObject> messages) {
-        for (int i = 0; i < messages.size(); i++) {
-            MessageObject messageObject = messages.get(i);
-            if (messageObject != null && messageObject.isAyuDeleted() && needsLocalCopy(messageObject) && !hasLocalCopy(messageObject)) {
-                return true;
-            }
-        }
-        return false;
     }
 
     private boolean needsLocalCopy(MessageObject messageObject) {
@@ -577,29 +558,6 @@ public class AyuForward {
             messageText = null;
         }
         return messageText;
-    }
-
-    private String getTextFallback(String sourceText, String caption) {
-        if (!TextUtils.isEmpty(sourceText)) {
-            return sourceText;
-        }
-        return caption;
-    }
-
-    private CaptionPayload resolveOriginalCaption(MessageObject messageObject, String sourceText) {
-        if (messageObject == null || messageObject.messageOwner == null) {
-            return new CaptionPayload(null, new ArrayList<>());
-        }
-
-        String caption = null;
-        if (messageObject.isPhoto()) {
-            String photoCaption = resolvePhotoCaption(messageObject);
-            caption = !TextUtils.isEmpty(photoCaption) ? photoCaption : sourceText;
-        } else if (messageObject.getDocument() != null) {
-            caption = sourceText;
-        }
-
-        return new CaptionPayload(caption, caption != null ? copyEntities(messageObject) : new ArrayList<>());
     }
 
     private String resolvePhotoCaption(MessageObject messageObject) {
@@ -821,130 +779,6 @@ public class AyuForward {
         mapped.geo = source.geo;
         mapped.caption = source.caption;
         return mapped;
-    }
-
-    private SendMessagesHelper.SendMessageParams buildMappedPhotoParams(MessageObject messageObject, String caption, ArrayList<TLRPC.MessageEntity> entities, long targetDialogId, boolean notify, int scheduleDate, HashMap<String, String> extraParams, boolean allowPseudoReply, boolean invertMedia) {
-        String filePath = resolvePath(messageObject);
-        TLRPC.TL_photo photo = mapper.mapPhoto(messageObject, filePath);
-        if (photo == null) {
-            return null;
-        }
-        ArrayList<TLRPC.MessageEntity> effectiveEntities = cloneEntities(entities);
-        String effectiveCaption = allowPseudoReply ? prependPseudoReplyCaption(messageObject, caption, effectiveEntities, true) : caption;
-        if (TextUtils.isEmpty(effectiveCaption)) {
-            effectiveCaption = null;
-        }
-        HashMap<String, String> params = extraParams != null ? new HashMap<>(extraParams) : null;
-        SendMessagesHelper.SendMessageParams sendParams = SendMessagesHelper.SendMessageParams.of(
-                photo,
-                filePath,
-                targetDialogId,
-                null,
-                null,
-                effectiveCaption,
-                effectiveEntities.isEmpty() ? null : effectiveEntities,
-                null,
-                params,
-                notify,
-                scheduleDate,
-                0,
-                mapper.getMessageTtl(messageObject),
-                messageObject,
-                false,
-                messageObject != null && messageObject.hasMediaSpoilers()
-        );
-        sendParams.invert_media = invertMedia;
-        return sendParams;
-    }
-
-    private SendMessagesHelper.SendMessageParams buildMappedDocumentParams(MessageObject messageObject, String caption, ArrayList<TLRPC.MessageEntity> entities, long targetDialogId, boolean notify, int scheduleDate, HashMap<String, String> extraParams, boolean allowPseudoReply, boolean invertMedia) {
-        String filePath = resolvePath(messageObject);
-        if (TextUtils.isEmpty(filePath)) {
-            return null;
-        }
-        TLRPC.TL_document document = mapper.mapDocument(messageObject, filePath);
-        if (document == null) {
-            return null;
-        }
-        ArrayList<TLRPC.MessageEntity> effectiveEntities = cloneEntities(entities);
-        String effectiveCaption = allowPseudoReply ? prependPseudoReplyCaption(messageObject, caption, effectiveEntities, false) : caption;
-        if (TextUtils.isEmpty(effectiveCaption)) {
-            effectiveCaption = null;
-        }
-        HashMap<String, String> params = extraParams != null ? new HashMap<>(extraParams) : null;
-        SendMessagesHelper.SendMessageParams sendParams = SendMessagesHelper.SendMessageParams.of(
-                document,
-                null,
-                filePath,
-                targetDialogId,
-                null,
-                null,
-                effectiveCaption,
-                effectiveEntities.isEmpty() ? null : effectiveEntities,
-                null,
-                params,
-                notify,
-                scheduleDate,
-                0,
-                mapper.getMessageTtl(messageObject),
-                messageObject,
-                null,
-                false,
-                messageObject != null && messageObject.hasMediaSpoilers()
-        );
-        sendParams.invert_media = invertMedia;
-        return sendParams;
-    }
-
-    private SendMessagesHelper.SendMessageParams buildDocumentFallbackParams(MessageObject messageObject, String caption, ArrayList<TLRPC.MessageEntity> entities, long targetDialogId, boolean notify, int scheduleDate, HashMap<String, String> extraParams, boolean allowPseudoReply, boolean invertMedia) {
-        String filePath = resolvePath(messageObject);
-        if (TextUtils.isEmpty(filePath)) {
-            return null;
-        }
-
-        File file = new File(filePath);
-        if (!file.exists()) {
-            return null;
-        }
-
-        TLRPC.TL_document document = mapper.mapDocument(messageObject, filePath);
-        if (document == null) {
-            return null;
-        }
-
-        document.localPath = filePath;
-        document.size = (int) file.length();
-        document.date = (int) (System.currentTimeMillis() / 1000);
-
-        ArrayList<TLRPC.MessageEntity> effectiveEntities = cloneEntities(entities);
-        String effectiveCaption = allowPseudoReply ? prependPseudoReplyCaption(messageObject, caption, effectiveEntities, false) : caption;
-        if (TextUtils.isEmpty(effectiveCaption)) {
-            effectiveCaption = null;
-        }
-
-        HashMap<String, String> params = extraParams != null ? new HashMap<>(extraParams) : null;
-        SendMessagesHelper.SendMessageParams sendParams = SendMessagesHelper.SendMessageParams.of(
-                document,
-                null,
-                filePath,
-                targetDialogId,
-                null,
-                null,
-                effectiveCaption,
-                effectiveEntities.isEmpty() ? null : effectiveEntities,
-                null,
-                params,
-                notify,
-                scheduleDate,
-                0,
-                0,
-                messageObject,
-                null,
-                false,
-                messageObject != null && messageObject.hasMediaSpoilers()
-        );
-        sendParams.invert_media = invertMedia;
-        return sendParams;
     }
 
     private ArrayList<TLRPC.MessageEntity> copyEntities(MessageObject messageObject) {

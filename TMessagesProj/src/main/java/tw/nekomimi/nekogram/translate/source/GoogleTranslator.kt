@@ -1,7 +1,5 @@
 package tw.nekomimi.nekogram.translate.source
 
-import androidx.core.util.component1
-import androidx.core.util.component2
 import okhttp3.HttpUrl
 import okhttp3.Request
 import org.json.JSONException

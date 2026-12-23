@@ -12,7 +12,6 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.util.Base64;
-import android.util.Pair;
 
 import com.radolyn.ayugram.controllers.AyuGhostController;
 
@@ -22,10 +21,8 @@ import org.telegram.messenger.UserConfig;
 import java.io.ByteArrayInputStream;
 import java.io.ObjectInputStream;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 
 import tw.nekomimi.nekogram.config.ConfigItem;

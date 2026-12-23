@@ -12,12 +12,13 @@ import org.telegram.tgnet.tl.TL_bots;
 import java.util.HashMap;
 
 public class CloudStorageHelper extends AccountInstance {
+    private static final Gson GSON = new Gson();
 
     private static final CloudStorageHelper[] Instance = new CloudStorageHelper[UserConfig.MAX_ACCOUNT_COUNT];
     private static final long WEBVIEW_BOT_ID = 1433866570L;
     private static final String WEBVIEW_BOT = "NextAloneBot";
 
-    private final Gson gson = new Gson();
+    private final Gson gson = GSON;
 
     public CloudStorageHelper(int num) {
         super(num);

@@ -10,7 +10,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import org.telegram.messenger.FileLog;
 import org.telegram.ui.Cells.TextSettingsCell;
 
-import kotlin.Unit;
 import tw.nekomimi.nekogram.config.CellGroup;
 import tw.nekomimi.nekogram.config.ConfigItem;
 import tw.nekomimi.nekogram.settings.BaseNekoXSettingsActivity;

@@ -2,7 +2,6 @@ package com.radolyn.ayugram.controllers;
 
 import android.text.TextUtils;
 
-import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.utils.AyuMessageUtils;
 import com.radolyn.ayugram.utils.seq.AyuSequentialUtils;
 import com.radolyn.ayugram.utils.seq.DummyFileDownloadWaiter;

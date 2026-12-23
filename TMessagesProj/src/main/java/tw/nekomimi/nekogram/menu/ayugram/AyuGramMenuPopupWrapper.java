@@ -17,7 +17,6 @@ import android.widget.TextView;
 
 import com.radolyn.ayugram.AyuSaveExclusions;
 import com.radolyn.ayugram.messages.AyuMessagesController;
-import com.radolyn.ayugram.messages.AyuSavePreferences;
 import com.radolyn.ayugram.ui.AyuViewDeleted;
 import com.radolyn.ayugram.utils.AyuGhostPreferences;
 

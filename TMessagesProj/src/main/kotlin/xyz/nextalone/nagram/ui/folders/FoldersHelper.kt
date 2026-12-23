@@ -21,7 +21,6 @@ import org.telegram.ui.Components.blur3.BlurredBackgroundWithFadeDrawable
 import org.telegram.ui.Components.blur3.DownscaleScrollableNoiseSuppressor
 import org.telegram.ui.Components.blur3.capture.IBlur3Capture
 import org.telegram.ui.Components.blur3.drawable.color.impl.BlurredBackgroundProviderImpl
-import org.telegram.ui.DialogsActivity
 import org.telegram.ui.Stories.DialogStoriesCell
 import org.telegram.utils.glass.GlassEngine
 import xyz.nextalone.nagram.NaConfig
@@ -47,13 +46,6 @@ object FoldersHelper {
                 FLOATING_BUTTONS_OFFSET_WITHOUT_MAIN_TABS_DP
             }
         ).toFloat()
-    }
-
-    private fun getFilterTabsOffset(showMainTabs: Boolean): Int {
-        if (!moveFoldersToBottom()) {
-            return 0
-        }
-        return AndroidUtilities.dp(35f)
     }
 
     @JvmStatic

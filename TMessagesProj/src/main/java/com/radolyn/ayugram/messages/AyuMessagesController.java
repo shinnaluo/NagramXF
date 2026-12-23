@@ -29,7 +29,6 @@ import org.telegram.SQLite.SQLiteCursor;
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.FileLog;
 import org.telegram.messenger.MessageObject;
-import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.MessagesStorage;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.Utilities;
@@ -1206,7 +1205,4 @@ public class AyuMessagesController {
         }, 10_000);
     }
 
-    private void cleanAttachmentsFolder() {
-        clearAttachments();
-    }
 }
