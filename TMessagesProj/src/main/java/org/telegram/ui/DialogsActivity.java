@@ -772,6 +772,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private int maximumVelocity;
     private boolean startedTracking;
     private boolean maybeStartTracking;
+    // nxf: 本次手势已被判定为纵向滚动时置位，锁定后不再参与左右切分组，避免手势中途被抢。
+    private boolean verticalGestureLocked;
+    // nxf: 0.3cm 的滑动阈值每次 MOVE 都重新换算没必要，缓存一次。
+    private final float swipeStartSlop = AndroidUtilities.getPixelsInCM(0.3f, true);
     private static final Interpolator interpolator = t -> {
         --t;
         return t * t * t * t * t + 1.0F;
@@ -870,6 +874,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         public boolean checkTabsAnimationInProgress() {
             if (tabsAnimationInProgress) {
+                // nxf: tabsAnimationInProgress 只在动画结束回调里复位。动画被打断、监听器被摘掉，
+                // 或系统回收 AnimatorSet 导致回调没跑，这个标志会永久停在 true，
+                // onInterceptTouchEvent 就会吞掉所有触摸 —— 表现为聊天列表完全滑不动，
+                // 只有左右滑动切分组才恢复。发现动画对象已不存在/已停止时直接复位。
+                if (tabsAnimation == null || (!tabsAnimation.isStarted() && !tabsAnimation.isRunning())) {
+                    resetStaleTabsAnimation();
+                    return false;
+                }
                 boolean cancel = false;
                 if (backAnimation) {
                     if (Math.abs(viewPages[0].getTranslationX()) < 1) {
@@ -893,6 +905,43 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return tabsAnimationInProgress;
             }
             return false;
+        }
+
+        // nxf: 把左右切分组的手势/动画状态整体复位，页位回到“当前页可见、下一页移出屏幕”。
+        private void resetStaleTabsAnimation() {
+            if (tabsAnimation != null) {
+                tabsAnimation.removeAllListeners();
+                tabsAnimation.cancel();
+                tabsAnimation = null;
+            }
+            tabsAnimationInProgress = false;
+            maybeStartTracking = false;
+            startedTracking = false;
+            verticalGestureLocked = false;
+            backAnimation = false;
+            additionalOffset = 0;
+            if (viewPages != null && viewPages.length > 1) {
+                if (viewPages[0] != null) {
+                    viewPages[0].setTranslationX(0);
+                    if (filterTabsView != null && viewPages[0].selectedType >= 0) {
+                        filterTabsView.selectTabWithId(viewPages[0].selectedType, 1f);
+                    }
+                }
+                if (viewPages[1] != null) {
+                    viewPages[1].setTranslationX(0);
+                    if (!isPaused) {
+                        viewPages[1].setVisibility(View.GONE);
+                    }
+                }
+            }
+            showScrollbars(true);
+            if (actionBar != null) {
+                actionBar.setEnabled(true);
+            }
+            if (filterTabsView != null) {
+                filterTabsView.setEnabled(true);
+            }
+            updateHomeDrawerAvailability();
         }
 
         public int getActionBarFullHeight() {
@@ -1363,6 +1412,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     allowMoving = true;
                 }
             }
+            if (verticalGestureLocked) {
+                return false;
+            }
             return checkTabsAnimationInProgress() || filterTabsView != null && filterTabsView.isAnimatingIndicator() || onTouchEvent(ev);
         }
 
@@ -1376,6 +1428,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public boolean onTouchEvent(MotionEvent ev) {
+            if (ev != null) {
+                int gestureAction = ev.getActionMasked();
+                if (gestureAction == MotionEvent.ACTION_DOWN) {
+                    verticalGestureLocked = false;
+                } else if (verticalGestureLocked) {
+                    // nxf: 本次手势已经判定为纵向滚动，左右切分组直接退出，把手势完整让给列表
+                    if (gestureAction == MotionEvent.ACTION_UP || gestureAction == MotionEvent.ACTION_CANCEL) {
+                        verticalGestureLocked = false;
+                    }
+                    return false;
+                }
+            }
             if (
                     parentLayout != null &&
                             filterTabsView != null && !filterTabsView.isEditing() &&
@@ -1462,9 +1526,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         }
                     }
                     if (maybeStartTracking && !startedTracking) {
-                        float touchSlop = AndroidUtilities.getPixelsInCM(0.3f, true);
                         int dxLocal = (int) (ev.getX() - startedTrackingX);
-                        if (Math.abs(dxLocal) >= touchSlop && Math.abs(dxLocal) > dy) {
+                        // nxf: 先判纵向。一旦纵向主导就锁定本次手势，后面手指横向漂移也不会再抢走列表的滚动
+                        if (Math.abs(dy) >= swipeStartSlop && Math.abs(dy) > Math.abs(dxLocal)) {
+                            verticalGestureLocked = true;
+                            maybeStartTracking = false;
+                            return false;
+                        }
+                        if (Math.abs(dxLocal) >= swipeStartSlop && Math.abs(dxLocal) > dy) {
                             prepareForMoving(ev, dx < 0);
                         }
                     } else if (startedTracking) {

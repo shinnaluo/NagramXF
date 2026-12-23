@@ -42,6 +42,9 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.Executors;
 import java.util.function.BiConsumer;
 
@@ -55,7 +58,20 @@ import xyz.nextalone.nagram.NaConfig;
 
 public class TranscribeHelper {
     private static final Gson gson = new Gson();
-    private static final ExecutorService executorService = Executors.newCachedThreadPool();
+    // nxf: 原来是无界缓存线程池，连续转写多条语音会不停新建线程（每个线程都在抢 CPU），
+    // 改成固定 2 线程 + 空闲回收，任务排队执行。
+    private static final ThreadPoolExecutor executorService = new ThreadPoolExecutor(
+            2, 2, 60L, TimeUnit.SECONDS, new LinkedBlockingQueue<>(),
+            runnable -> {
+                Thread thread = new Thread(runnable, "nxf-transcribe");
+                thread.setDaemon(true);
+                thread.setPriority(Thread.NORM_PRIORITY - 1);
+                return thread;
+            });
+
+    static {
+        executorService.allowCoreThreadTimeOut(true);
+    }
     public static final int TRANSCRIBE_AUTO = 0;
     // public static final int TRANSCRIBE_PREMIUM = 1;
     public static final int TRANSCRIBE_WORKERSAI = 2;

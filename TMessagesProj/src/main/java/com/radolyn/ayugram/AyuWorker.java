@@ -20,10 +20,20 @@ public class AyuWorker {
     private static final long INITIAL_DELAY_MS = 1500L;
     private static final long PERIOD_MS = 3000L;
     private static final long LAST_SEEN_FETCH_DELAY_MS = 100L;
+    // nxf: 连续这么多拍没有活可干就停掉定时器。原来是永久 3s 一拍的唤醒，
+    // 即使没有任何待发的离线包也会一直把 CPU 叫醒，属于纯待机功耗。
+    private static final int IDLE_TICKS_BEFORE_STOP = 3;
 
     private static ScheduledFuture<?> scheduledTask;
+    private static int runGeneration;
+    private static int idleTicks;
     private static final ScheduledExecutorService scheduler =
-            Executors.newSingleThreadScheduledExecutor();
+            Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "nxf-ayu-worker");
+                thread.setDaemon(true);
+                thread.setPriority(Thread.MIN_PRIORITY + 1);
+                return thread;
+            });
     private static final ConcurrentHashMap<Integer, AtomicBoolean> needOffline =
             new ConcurrentHashMap<>();
 
@@ -38,24 +48,50 @@ public class AyuWorker {
 
     public static synchronized void run() {
         ScheduledFuture<?> existing = scheduledTask;
-        if (existing != null && !existing.isDone()) {
+        if (existing != null) {
             existing.cancel(false);
+            scheduledTask = null;
         }
+        idleTicks = 0;
+        final int generation = ++runGeneration;
         scheduledTask = scheduler.scheduleWithFixedDelay(
-                AyuWorker::runOnce,
+                () -> tick(generation),
                 INITIAL_DELAY_MS,
                 PERIOD_MS,
                 TimeUnit.MILLISECONDS
         );
     }
 
-    private static void runOnce() {
+    private static void tick(int generation) {
+        if (generation != runGeneration) {
+            return;
+        }
+        if (runOnce()) {
+            idleTicks = 0;
+            return;
+        }
+        if (++idleTicks < IDLE_TICKS_BEFORE_STOP) {
+            return;
+        }
+        idleTicks = 0;
+        synchronized (AyuWorker.class) {
+            if (generation == runGeneration && scheduledTask != null) {
+                scheduledTask.cancel(false);
+                scheduledTask = null;
+            }
+        }
+    }
+
+    private static boolean runOnce() {
+        boolean didWork = false;
         for (int account = 0; account < UserConfig.MAX_ACCOUNT_COUNT; account++) {
             if (UserConfig.getInstance(account).isClientActivated()
                     && shouldSendOffline(account)) {
                 sendOffline(account);
+                didWork = true;
             }
         }
+        return didWork;
     }
 
     private static boolean shouldSendOffline(int account) {
@@ -109,6 +145,13 @@ public class AyuWorker {
     }
 
     public static void shutdown() {
+        synchronized (AyuWorker.class) {
+            if (scheduledTask != null) {
+                scheduledTask.cancel(false);
+                scheduledTask = null;
+            }
+            runGeneration++;
+        }
         scheduler.shutdown();
     }
 }

@@ -240,7 +240,7 @@ public class AyuFilter {
         }
 
         if (filterModels != null) {
-            HashSet<String> excludedFilterIds = getExcludedSharedFilterIds(dialogId);
+            HashSet<String> excludedFilterIds = getExcludedSharedFilterIdsFast(dialogId);
             for (var pattern : filterModels) {
                 if (!TextUtils.isEmpty(pattern.id) && excludedFilterIds.contains(pattern.id)) {
                     continue;
@@ -297,7 +297,7 @@ public class AyuFilter {
         }
 
         if (filterModels != null) {
-            HashSet<String> excludedFilterIds = getExcludedSharedFilterIds(dialogId);
+            HashSet<String> excludedFilterIds = getExcludedSharedFilterIdsFast(dialogId);
             for (var filter : filterModels) {
                 if (!TextUtils.isEmpty(filter.id) && excludedFilterIds.contains(filter.id)) {
                     continue;
@@ -913,18 +913,28 @@ public class AyuFilter {
         return result;
     }
 
+    private static final HashSet<String> EMPTY_EXCLUDED_FILTER_IDS = new HashSet<>();
+
+    // nxf: 热路径专用。会话里每条消息都会问一次“这个过滤器被排除了吗”，
+    // 原实现每次 new HashSet 拷贝一遍，滚动时就是成百上千次分配 + O(n) 复制。
+    // 这里直接返回缓存集合，调用方只允许读。
+    private static HashSet<String> getExcludedSharedFilterIdsFast(long dialogId) {
+        HashSet<String> ids = getExcludedSharedFilterIdsByDialog().get(dialogId);
+        return ids != null ? ids : EMPTY_EXCLUDED_FILTER_IDS;
+    }
+
     public static HashSet<String> getExcludedSharedFilterIds(long dialogId) {
         HashSet<String> ids = getExcludedSharedFilterIdsByDialog().get(dialogId);
         return ids != null ? new HashSet<>(ids) : new HashSet<>();
     }
 
     public static boolean isSharedFilterExcluded(long dialogId, String filterId) {
-        return !TextUtils.isEmpty(filterId) && getExcludedSharedFilterIds(dialogId).contains(filterId);
+        return !TextUtils.isEmpty(filterId) && getExcludedSharedFilterIdsFast(dialogId).contains(filterId);
     }
 
     public static ArrayList<FilterModel> getExcludedSharedFiltersForDialog(long dialogId) {
         ArrayList<FilterModel> filters = new ArrayList<>();
-        HashSet<String> excludedIds = getExcludedSharedFilterIds(dialogId);
+        HashSet<String> excludedIds = getExcludedSharedFilterIdsFast(dialogId);
         if (excludedIds.isEmpty()) {
             return filters;
         }

@@ -14,6 +14,10 @@ public class DummyMessageWaiter extends SyncWaiter {
     private static final long LOOKUP_TIMEOUT_MS = 3500L;
     private static final long WATCHER_TIMEOUT_MS = 300000L;
     private static final long POLL_INTERVAL_MS = 25L;
+    // nxf: 这条线程最多盯 5 分钟。原来的实现整段都用 25ms 轮询，一条消息就是上万次唤醒；
+    // 前 1.5s 保持 25ms 的灵敏度（等新消息进发送队列），之后退到 200ms。
+    private static final long SLOW_POLL_INTERVAL_MS = 200L;
+    private static final long FAST_POLL_WINDOW_MS = 1500L;
 
     private final Set<Integer> alreadySent = Collections.synchronizedSet(new HashSet<>());
     private final Set<Integer> baselineIds = new HashSet<>();
@@ -25,6 +29,10 @@ public class DummyMessageWaiter extends SyncWaiter {
 
     public int sendingId;
 
+    private static void pollSleep(long start) throws InterruptedException {
+        Thread.sleep(System.currentTimeMillis() - start < FAST_POLL_WINDOW_MS
+                ? POLL_INTERVAL_MS : SLOW_POLL_INTERVAL_MS);
+    }
     public DummyMessageWaiter(int currentAccount) {
         super(currentAccount);
         notifications.add(NotificationCenter.messageReceivedByServer);
@@ -56,7 +64,7 @@ public class DummyMessageWaiter extends SyncWaiter {
                 break;
             }
             try {
-                Thread.sleep(POLL_INTERVAL_MS);
+                pollSleep(start);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 unsubscribe();
@@ -125,7 +133,7 @@ public class DummyMessageWaiter extends SyncWaiter {
                         return;
                     }
 
-                    Thread.sleep(POLL_INTERVAL_MS);
+                    pollSleep(start);
                 } catch (InterruptedException e) {
                     Thread.currentThread().interrupt();
                     return;
