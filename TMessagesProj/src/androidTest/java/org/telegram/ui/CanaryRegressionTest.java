@@ -46,6 +46,8 @@ import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.radolyn.ayugram.AyuConstants;
+import com.radolyn.ayugram.database.AyuData;
+import com.radolyn.ayugram.database.entities.DeletedMessage;
 import com.radolyn.ayugram.messages.AyuMessagesController;
 import com.radolyn.ayugram.messages.AyuSavePreferences;
 import com.radolyn.ayugram.proprietary.AyuHistoryHook;
@@ -189,6 +191,42 @@ public class CanaryRegressionTest {
         attr.duration = 40;
         doc.attributes.add(attr);
         return doc;
+    }
+
+    @Test
+    public void ungroupedAnimationTypesSurviveCopyParamsAndDocumentSerialization() throws Exception {
+        for (String format : new String[]{"gif", "animated", "wide", "tall", "video"}) {
+            TLRPC.TL_document doc = (TLRPC.TL_document) video(720);
+            if (format.equals("gif")) {
+                doc.mime_type = "image/gif";
+                doc.attributes.clear();
+            } else if (!format.equals("video")) {
+                if (format.equals("wide")) doc.attributes.get(0).w = 1281;
+                if (format.equals("tall")) doc.attributes.get(0).h = 1281;
+                doc.attributes.add(new TLRPC.TL_documentAttributeAnimated());
+            }
+            TLRPC.TL_message source = revision(900181, "", false);
+            source.media = new TLRPC.TL_messageMediaDocument();
+            source.media.document = doc;
+            MessageObject original = new MessageObject(0, source, false, false);
+            var params = SendMessagesHelper.SendMessageParams.of(doc, null, null, 900182L, null, null,
+                    source.message, source.entities, null, null, true, 0, 0, 0, original, null, false);
+            NativeByteBuffer buffer = new NativeByteBuffer(params.document.getObjectSize());
+            try {
+                params.document.serializeToStream(buffer);
+                buffer.rewind();
+                TLRPC.Document copy = TLRPC.Document.TLdeserialize(buffer, buffer.readInt32(true), true);
+                boolean animated = format.equals("gif") || format.equals("animated");
+                instrumentation.checkpoint("animation format=" + format + " type=" + original.type
+                        + " gif=" + MessageObject.isGifDocument(copy, false) + " video=" + MessageObject.isVideoDocument(copy));
+                assertEquals(animated ? MessageObject.TYPE_GIF : MessageObject.TYPE_VIDEO, original.type);
+                assertEquals(doc.mime_type, copy.mime_type);
+                assertEquals(animated, MessageObject.isGifDocument(copy, false));
+                assertEquals(!animated, MessageObject.isVideoDocument(copy));
+            } finally {
+                buffer.reuse();
+            }
+        }
     }
 
     private static MessageObject videoMessage(boolean multi) {
@@ -972,6 +1010,60 @@ public class CanaryRegressionTest {
     }
 
     @Test
+    public void archiveInjectionDistinguishesMissingRowsFromLiveDuplicates() {
+        long dialog = 900183;
+        long user = UserConfig.getInstance(0).getClientUserId();
+        assertEquals(0L, user);
+        var dao = AyuData.getDeletedMessageDao();
+        assertEquals(0, dao.countByDialog(user, dialog));
+        try {
+            for (int id : new int[]{41, 42}) {
+                DeletedMessage row = new DeletedMessage();
+                row.userId = user;
+                row.dialogId = row.fromId = row.peerId = dialog;
+                row.messageId = id;
+                row.text = "Synthetic " + id;
+                row.date = 1700000000 + id;
+                row.entityCreateDate = row.date + 600;
+                assertTrue(dao.insert(row) > 0);
+            }
+            assertEquals(2, dao.countByDialog(user, dialog));
+            for (boolean cache : new boolean[]{false, true}) {
+                for (int supplied : new int[]{0, 1, 2}) {
+                    TLRPC.TL_messages_messages response = new TLRPC.TL_messages_messages();
+                    for (int id = 40 + supplied; id >= 41; id--) {
+                        TLRPC.TL_message existing = revision(dialog, "Synthetic " + id, false);
+                        existing.id = id;
+                        existing.date += id;
+                        response.messages.add(existing);
+                    }
+                    AyuHistoryHook.doHookSync(0, response, new LongSparseArray<>(), new LongSparseArray<>(),
+                            dialog, 0, MessagesController.LOAD_BACKWARD, 20, 0, 0, cache, false, 0, false);
+                    ArrayList<Integer> marked = new ArrayList<>();
+                    assertEquals(cache && supplied == 0 ? 0 : 2, response.messages.size());
+                    for (int i = 0; i < response.messages.size(); i++) {
+                        TLRPC.Message row = response.messages.get(i);
+                        assertEquals(42 - i, row.id);
+                        assertEquals("Synthetic " + row.id, row.message);
+                        boolean deleted = new MessageObject(0, row, false, false).isAyuDeleted();
+                        if (deleted) {
+                            marked.add(row.id);
+                            assertEquals(row.date + 600, row.ayuDeleteDate);
+                        }
+                        if (row.id > 40 + supplied) assertTrue("injected archive row", deleted);
+                        else if (!cache) assertFalse("a live server row takes precedence", deleted);
+                    }
+                    instrumentation.checkpoint("archive cache=" + cache + " supplied=" + supplied
+                            + " rows=" + response.messages.size() + " marked=" + marked);
+                }
+            }
+        } finally {
+            dao.delete(user, dialog, 41);
+            dao.delete(user, dialog, 42);
+        }
+    }
+
+    @Test
     public void editDateIsInformationalAndTheHistoryActionOpensTheSavedRevision() throws Exception {
         long did = 900084;
         TLRPC.TL_message first = revision(did, "First local version", false);
@@ -1588,15 +1680,33 @@ public class CanaryRegressionTest {
             });
             awaitStableFrames("initial nonempty title", () -> bar.getTitleTextView().isShown()
                     && bar.getTitleTextView().getWidth() > 0 && bar.getTitleTextView().getAlpha() == 1f);
-            for (String stage : new String[]{"direct", "settled", "interrupted"}) {
+            for (String stage : new String[]{"direct", "settled", "interrupted", "partial", "vertical", "dimmed", "hidden", "adaptive"}) {
+                float expectedAlpha = switch (stage) {
+                    case "dimmed" -> 0.4f;
+                    case "hidden", "adaptive" -> 0f;
+                    default -> 1f;
+                };
                 if (stage.equals("settled")) {
                     onUi(() -> { bar.setTitleAnimatedX(name, null, false, 250); return null; });
                     awaitStableFrames("folder animation completed", () -> bar.getTitleTextView2() == null
                             && bar.getTitleTextView().getAlpha() == 1f);
                 }
                 onUi(() -> {
-                    if (stage.equals("interrupted")) bar.setTitleAnimatedX(name, null, false, 250);
+                    switch (stage) {
+                        case "interrupted" -> bar.setTitleAnimatedX(name, null, false, 250);
+                        case "partial" -> {
+                            bar.setTitleAnimatedX(name, null, true, 250);
+                            bar.getTitleTextView().setAlpha(0.4f);
+                        }
+                        case "vertical" -> bar.setTitleAnimated(name, true, 250);
+                        case "dimmed", "hidden" -> bar.getTitleTextView().setAlpha(expectedAlpha);
+                        case "adaptive" -> {
+                            bar.setAdaptiveBackground(new RecyclerView(activity), true);
+                            bar.setTitleAnimatedX(name, null, false, 250);
+                        }
+                    }
                     float initialAlpha = bar.getTitleTextView().getAlpha();
+                    if (stage.equals("interrupted")) assertEquals(0f, initialAlpha, 0.001f);
                     page.setTitleOverlayText("Connecting", R.string.Connecting, null);
                     instrumentation.checkpoint("title stage=" + stage + " beforeOverlay=" + initialAlpha);
                     return null;
@@ -1617,8 +1727,8 @@ public class CanaryRegressionTest {
                             + " chars=" + bar.getTitle().length() + " width=" + title.getWidth() + " visible=" + title.isShown());
                     assertEquals(name.toString(), bar.getTitle());
                     assertTrue(title.isShown() && title.getWidth() > 0);
-                    assertEquals("restored " + stage, 1f, title.getAlpha(), 0.001f);
-                    assertEquals("overlay " + stage, 1f, overlayAlpha, 0.001f);
+                    assertEquals("restored " + stage, expectedAlpha, title.getAlpha(), 0.001f);
+                    assertEquals("overlay " + stage, expectedAlpha, overlayAlpha, 0.001f);
                     return null;
                 });
             }
@@ -2250,6 +2360,73 @@ public class CanaryRegressionTest {
                 instrumentation.checkpoint("merge forward=" + forward + " archiveDelta=" + offset + " pendingIndex=" + page.indexOf(local));
             }
         }
+    }
+
+    @Test
+    public void aSingleTallPhotoBetweenTextRowsOnlyHidesWithTheSenderFilter() throws Exception {
+        onUi(() -> {
+            ChatActivity chat = new ChatActivity(new Bundle());
+            TLRPC.Chat group = chat.currentChat = new TLRPC.TL_channel();
+            group.id = 900184;
+            group.megagroup = true;
+            field(ChatActivity.class, "dialog_id").setLong(chat, -group.id);
+            long sender = 900185;
+            for (int id = 103; id >= 101; id--) {
+                TLRPC.TL_message row = revision(id == 102 ? sender : 900186, "Row " + id, false);
+                row.id = id;
+                row.peer_id = new TLRPC.TL_peerChannel();
+                row.peer_id.channel_id = group.id;
+                row.dialog_id = -group.id;
+                row.flags |= TLRPC.MESSAGE_FLAG_HAS_FROM_ID;
+                if (id == 102) {
+                    row.message = "";
+                    row.flags |= TLRPC.MESSAGE_FLAG_HAS_MEDIA;
+                    row.media = new TLRPC.TL_messageMediaPhoto();
+                    row.media.flags = 1;
+                    row.media.photo = new TLRPC.TL_photo();
+                    row.media.photo.id = 900187;
+                    TLRPC.TL_photoSize size = new TLRPC.TL_photoSize();
+                    size.type = "y";
+                    size.w = 540;
+                    size.h = 1200;
+                    row.media.photo.sizes.add(size);
+                }
+                chat.messages.add(new MessageObject(0, row, false, false));
+            }
+            assertEquals(MessageObject.TYPE_PHOTO, chat.messages.get(1).type);
+            ChatActivity.ChatActivityAdapter adapter = chat.chatAdapter = chat.new ChatActivityAdapter(activity);
+            Method update = ChatActivity.ChatActivityAdapter.class.getDeclaredMethod("updateRowsInternal");
+            update.setAccessible(true);
+            update.invoke(adapter);
+            int first = adapter.messagesStartRow;
+            var blocked = MessagesController.getInstance(0).blockePeers;
+            assertTrue(blocked.indexOfKey(sender) < 0);
+            ConfigItem filters = NaConfig.INSTANCE.getRegexFiltersEnabled();
+            ConfigItem mask = NaConfig.INSTANCE.getRegexFiltersMaskMessages();
+            ConfigItem ignore = NekoConfig.ignoreBlocked;
+            boolean wasEnabled = filters.Bool(), wasMasked = mask.Bool(), wasIgnored = ignore.Bool();
+            try {
+                for (String mode : new String[]{"default", "senderOnly", "filterOnly", "hide", "mask", "show"}) {
+                    if (mode.equals("senderOnly")) blocked.put(sender, 1);
+                    filters.changed(!mode.equals("default") && !mode.equals("senderOnly"));
+                    ignore.changed(!mode.equals("default") && !mode.equals("filterOnly"));
+                    mask.changed(mode.equals("mask"));
+                    if (mode.equals("show")) field(ChatActivity.class, "hideFilteredMessages").setBoolean(chat, false);
+                    int middle = adapter.getItemViewType(first + 1);
+                    instrumentation.checkpoint("photo mode=" + mode + " middle=" + middle + " rows=" + chat.messages.size());
+                    assertEquals(0, adapter.getItemViewType(first));
+                    assertEquals(mode.equals("hide") ? -1000 : 0, middle);
+                    assertEquals(0, adapter.getItemViewType(first + 2));
+                    assertEquals(3, chat.messages.size());
+                }
+            } finally {
+                blocked.delete(sender);
+                filters.changed(wasEnabled);
+                mask.changed(wasMasked);
+                ignore.changed(wasIgnored);
+            }
+            return null;
+        });
     }
 
     private static void cacheGroupRow(SQLiteDatabase db, int id) throws Exception {
