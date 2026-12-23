@@ -46,6 +46,7 @@ import org.telegram.ui.Components.UndoView;
 
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -244,6 +245,111 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
         return null;
     }
 
+    // nxf: 设置页按分组折叠
+    // 折叠状态只保存在当前页面实例的内存里，退出页面即恢复全部展开，不写入任何配置
+    private static final String FOLD_MARKER_EXPANDED = " \u25BE"; // ▾
+    private static final String FOLD_MARKER_COLLAPSED = " \u25B8"; // ▸
+    private final HashSet<Integer> collapsedHeaderRows = new HashSet<>();
+    private final ArrayList<Integer> adapterToRow = new ArrayList<>();
+    private ArrayList<AbstractConfigCell> mappedRows;
+    private int mappedRowsSize = -1;
+    private boolean foldMapDirty = true;
+
+    protected boolean isHeaderRow(int row) {
+        CellGroup cellGroup = getCellGroup();
+        if (cellGroup == null || row < 0 || row >= cellGroup.rows.size()) {
+            return false;
+        }
+        AbstractConfigCell cell = cellGroup.rows.get(row);
+        return cell != null && cell.getType() == CellGroup.ITEM_TYPE_HEADER;
+    }
+
+    protected boolean isHeaderRowCollapsed(int row) {
+        return collapsedHeaderRows.contains(row);
+    }
+
+    /** 适配器位置 -> 真实行号；被折叠隐藏的行不会出现在映射里 */
+    protected int getRowForAdapterPosition(int position) {
+        ArrayList<Integer> map = getAdapterToRowMap();
+        if (position < 0 || position >= map.size()) {
+            return -1;
+        }
+        return map.get(position);
+    }
+
+    /** 真实行号 -> 适配器位置；返回 -1 表示该行被折叠隐藏 */
+    protected int getAdapterPositionForRow(int row) {
+        return getAdapterToRowMap().indexOf(row);
+    }
+
+    protected ArrayList<Integer> getAdapterToRowMap() {
+        CellGroup cellGroup = getCellGroup();
+        if (cellGroup == null) {
+            adapterToRow.clear();
+            return adapterToRow;
+        }
+        ArrayList<AbstractConfigCell> rows = cellGroup.rows;
+        if (foldMapDirty || rows != mappedRows || rows.size() != mappedRowsSize) {
+            rebuildAdapterToRow(rows);
+        }
+        return adapterToRow;
+    }
+
+    private void rebuildAdapterToRow(ArrayList<AbstractConfigCell> rows) {
+        foldMapDirty = false;
+        mappedRows = rows;
+        mappedRowsSize = rows.size();
+        adapterToRow.clear();
+        boolean hidden = false;
+        for (int i = 0; i < rows.size(); i++) {
+            AbstractConfigCell cell = rows.get(i);
+            int type = cell != null ? cell.getType() : CellGroup.ITEM_TYPE_TEXT_DETAIL;
+            if (type == CellGroup.ITEM_TYPE_HEADER) {
+                hidden = collapsedHeaderRows.contains(i);
+                adapterToRow.add(i);
+            } else if (!hidden) {
+                adapterToRow.add(i);
+            }
+        }
+    }
+
+    /** 点击分组标题时折叠/展开这一组（到下一个标题之前） */
+    protected boolean toggleHeaderRowCollapsed(int row) {
+        if (!isHeaderRow(row)) {
+            return false;
+        }
+        if (!collapsedHeaderRows.remove(row)) {
+            collapsedHeaderRows.add(row);
+        }
+        foldMapDirty = true;
+        RecyclerListView.SelectionAdapter listAdapter = getListAdapter();
+        if (listAdapter != null) {
+            listAdapter.notifyDataSetChanged();
+        }
+        return true;
+    }
+
+    /** 让指定行变得可见（若它被折叠隐藏，先展开所在分组），返回适配器位置 */
+    protected int revealRow(int row) {
+        CellGroup cellGroup = getCellGroup();
+        if (cellGroup == null || row < 0 || row >= cellGroup.rows.size()) {
+            return -1;
+        }
+        for (int i = row; i >= 0; i--) {
+            if (isHeaderRow(i)) {
+                if (collapsedHeaderRows.remove(i)) {
+                    foldMapDirty = true;
+                    RecyclerListView.SelectionAdapter listAdapter = getListAdapter();
+                    if (listAdapter != null) {
+                        listAdapter.notifyDataSetChanged();
+                    }
+                }
+                break;
+            }
+        }
+        return getAdapterPositionForRow(row);
+    }
+
     protected void addRowsToMap(CellGroup cellGroup) {
         rowMap.clear();
         rowMapReverse.clear();
@@ -324,8 +430,13 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
     }
 
     protected void handleCellClick(View view, int position, float x, float y) {
+        // 入参是适配器位置，先换算成真实行号（折叠后两者不再相等）
+        position = getRowForAdapterPosition(position);
         CellGroup cellGroup = getCellGroup();
         if (cellGroup == null || position < 0 || position >= cellGroup.rows.size()) {
+            return;
+        }
+        if (toggleHeaderRowCollapsed(position)) {
             return;
         }
         AbstractConfigCell cell = cellGroup.rows.get(position);
@@ -362,7 +473,12 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
         }
         listView.setOnItemClickListener(this::handleCellClick);
 
-        listView.setOnItemLongClickListener((view, position, x, y) -> {
+        listView.setOnItemLongClickListener((view, adapterPosition, x, y) -> {
+            // 同样把适配器位置换算成真实行号，查找 ViewHolder 时仍用适配器位置
+            int position = getRowForAdapterPosition(adapterPosition);
+            if (position < 0) {
+                return false;
+            }
             if (onItemLongClick(view, position, x, y)) {
                 return true;
             }
@@ -378,7 +494,7 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
             if (prefix == null || listAdapter == null) {
                 return false;
             }
-            var holder = listView.findViewHolderForAdapterPosition(position);
+            var holder = listView.findViewHolderForAdapterPosition(adapterPosition);
             if (holder != null && listAdapter.isEnabled(holder)) {
                 showDefaultLongClickOptions(view, prefix, position);
                 return true;
@@ -442,7 +558,13 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
             if (temp != null) position = temp;
         }
         if (position > -1 && listView != null && layoutManager != null) {
-            int finalPosition = position;
+            // 目标行可能被折叠隐藏：先展开所在分组，再换算成适配器位置
+            int adapterPosition = revealRow(position);
+            if (adapterPosition < 0) {
+                if (unknown != null) unknown.run();
+                return;
+            }
+            int finalPosition = adapterPosition;
             listView.highlightRow(() -> {
                 layoutManager.scrollToPositionWithOffset(finalPosition, dp(60));
                 return finalPosition;
@@ -543,7 +665,7 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
         @Override
         public int getItemCount() {
             CellGroup cellGroup = getCellGroup();
-            return cellGroup != null ? cellGroup.rows.size() : 0;
+            return cellGroup != null ? getAdapterToRowMap().size() : 0;
         }
 
         @Override
@@ -552,7 +674,7 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
             if (cellGroup == null) {
                 return false;
             }
-            int position = holder.getAdapterPosition();
+            int position = getRowForAdapterPosition(holder.getAdapterPosition());
             if (position < 0 || position >= cellGroup.rows.size()) {
                 return false;
             }
@@ -563,28 +685,50 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
         @Override
         public int getItemViewType(int position) {
             CellGroup cellGroup = getCellGroup();
-            if (cellGroup == null || position < 0 || position >= cellGroup.rows.size()) {
+            int row = getRowForAdapterPosition(position);
+            if (cellGroup == null || row < 0 || row >= cellGroup.rows.size()) {
                 return CellGroup.ITEM_TYPE_TEXT_DETAIL;
             }
-            AbstractConfigCell a = cellGroup.rows.get(position);
+            AbstractConfigCell a = cellGroup.rows.get(row);
             return a != null ? a.getType() : CellGroup.ITEM_TYPE_TEXT_DETAIL;
         }
 
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
             CellGroup cellGroup = getCellGroup();
-            if (cellGroup == null || position < 0 || position >= cellGroup.rows.size()) {
+            int row = getRowForAdapterPosition(position);
+            if (cellGroup == null || row < 0 || row >= cellGroup.rows.size()) {
                 return;
             }
-            AbstractConfigCell a = cellGroup.rows.get(position);
+            AbstractConfigCell a = cellGroup.rows.get(row);
             if (a != null) {
                 if (a instanceof ConfigCellCustom) {
-                    onBindCustomViewHolder(holder, position);
+                    onBindCustomViewHolder(holder, row);
                 } else {
                     a.onBindViewHolder(holder);
-                    onBindDefaultViewHolder(holder, position);
+                    onBindDefaultViewHolder(holder, row);
+                    if (a.getType() == CellGroup.ITEM_TYPE_HEADER) {
+                        bindHeaderFoldState(holder, isHeaderRowCollapsed(row));
+                    }
                 }
             }
+        }
+
+        /** 分组标题后面补一个 ▾/▸，让折叠状态可见 */
+        private void bindHeaderFoldState(@NonNull RecyclerView.ViewHolder holder, boolean collapsed) {
+            View view = holder.itemView;
+            if (!(view instanceof HeaderCell headerCell)) {
+                return;
+            }
+            android.widget.TextView textView = headerCell.getTextView();
+            if (textView == null || textView.getText() == null) {
+                return;
+            }
+            String title = textView.getText().toString();
+            if (title.endsWith(FOLD_MARKER_EXPANDED) || title.endsWith(FOLD_MARKER_COLLAPSED)) {
+                title = title.substring(0, title.length() - 2);
+            }
+            headerCell.setText(title + (collapsed ? FOLD_MARKER_COLLAPSED : FOLD_MARKER_EXPANDED), false);
         }
 
         protected void onBindCustomViewHolder(@NonNull RecyclerView.ViewHolder holder, int position) {
