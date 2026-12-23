@@ -39,6 +39,7 @@ public class AyuFilter {
     private static final Object cacheLock = new Object();
     private static volatile ArrayList<FilterModel> filterModels;
     private static volatile ArrayList<ChatFilterEntry> chatFilterEntries;
+    private static volatile HashMap<Long, ChatFilterEntry> chatFilterEntryIndex;
     private static volatile HashMap<Long, HashSet<String>> excludedSharedFilterIdsByDialog;
     private static volatile HashSet<Long> blockedChannels;
     private static volatile HashSet<Long> customFilteredUsers;
@@ -196,6 +197,7 @@ public class AyuFilter {
         synchronized (cacheLock) {
             filterModels = null;
             chatFilterEntries = null;
+            chatFilterEntryIndex = null;
             excludedSharedFilterIdsByDialog = null;
             AyuFilterCache.clearAll();
         }
@@ -222,17 +224,11 @@ public class AyuFilter {
     }
 
     private static boolean isFilteredInternal(CharSequence text, long dialogId) {
-        if (chatFilterEntries != null) {
-            for (var entry : chatFilterEntries) {
-                if (entry.dialogId == dialogId) {
-                    if (entry.filters != null) {
-                        for (var pattern : entry.filters) {
-                            if (isFilterMatch(pattern, text)) {
-                                return true;
-                            }
-                        }
-                    }
-                    break;
+        ChatFilterEntry chatEntry = getChatFilterEntry(dialogId);
+        if (chatEntry != null && chatEntry.filters != null) {
+            for (var pattern : chatEntry.filters) {
+                if (isFilterMatch(pattern, text)) {
+                    return true;
                 }
             }
         }
@@ -355,16 +351,24 @@ public class AyuFilter {
             return cached;
         }
 
-        var text = getMessageText(msg, group);
-        if (TextUtils.isEmpty(text)) {
-            return false;
-        }
-
         if (filterModels == null) {
             getRegexFilters();
         }
         if (chatFilterEntries == null) {
             getChatFilterEntries();
+        }
+
+        // 全局列表和本会话都没有过滤器时，连匹配文本都不用拼，直接返回
+        ChatFilterEntry chatEntry = getChatFilterEntry(dialogId);
+        boolean hasGlobal = filterModels != null && !filterModels.isEmpty();
+        boolean hasChat = chatEntry != null && chatEntry.filters != null && !chatEntry.filters.isEmpty();
+        if (!hasGlobal && !hasChat) {
+            return false;
+        }
+
+        var text = getMessageText(msg, group);
+        if (TextUtils.isEmpty(text)) {
+            return false;
         }
 
         boolean result = isFilteredInternal(text, dialogId);
@@ -572,6 +576,29 @@ public class AyuFilter {
         return chatFilterEntries;
     }
 
+    /** 会话 ID -> 该会话的过滤器条目，避免每条消息都线性扫一遍条目表 */
+    private static ChatFilterEntry getChatFilterEntry(long dialogId) {
+        HashMap<Long, ChatFilterEntry> index = chatFilterEntryIndex;
+        if (index == null) {
+            synchronized (cacheLock) {
+                index = chatFilterEntryIndex;
+                if (index == null) {
+                    index = new HashMap<>();
+                    ArrayList<ChatFilterEntry> entries = getChatFilterEntries();
+                    if (entries != null) {
+                        for (ChatFilterEntry entry : entries) {
+                            if (entry != null) {
+                                index.put(entry.dialogId, entry);
+                            }
+                        }
+                    }
+                    chatFilterEntryIndex = index;
+                }
+            }
+        }
+        return index.get(dialogId);
+    }
+
     private static ArrayList<ChatFilterEntry> loadChatFilterEntries() {
         ArrayList<ChatFilterEntry> out = new ArrayList<>();
         RegexFilterDao dao = AyuData.getRegexFilterDao();
@@ -670,11 +697,9 @@ public class AyuFilter {
     }
 
     public static ArrayList<FilterModel> getChatFiltersForDialog(long dialogId) {
-        var entries = getChatFilterEntries();
-        for (var e : entries) {
-            if (e.dialogId == dialogId) {
-                return e.filters != null ? e.filters : new ArrayList<>();
-            }
+        ChatFilterEntry entry = getChatFilterEntry(dialogId);
+        if (entry != null && entry.filters != null) {
+            return entry.filters;
         }
         return new ArrayList<>();
     }
@@ -792,35 +817,44 @@ public class AyuFilter {
 
 
     public static ArrayList<ExcludedFilterEntry> getExcludedFilterEntries() {
-        // 偏好里的快照是权威来源，换账号/还原备份后靠它恢复；数据库只当兼容层
-        ArrayList<ExcludedFilterEntry> fromPrefs = loadExcludedFilterEntriesFromPrefs();
-        if (!fromPrefs.isEmpty()) {
-            excludedEntriesCache = fromPrefs;
-            return fromPrefs;
+        // 缓存优先：这条链路在会话里每条消息都会问一次，不能每次解一遍 prefs 的 JSON
+        ArrayList<ExcludedFilterEntry> cached = excludedEntriesCache;
+        if (cached != null) {
+            return cached;
         }
-        if (excludedEntriesCache != null) {
+        synchronized (cacheLock) {
+            cached = excludedEntriesCache;
+            if (cached != null) {
+                return cached;
+            }
+            // 偏好里的快照是权威来源，换账号/还原备份后靠它恢复；数据库只当兼容层
+            ArrayList<ExcludedFilterEntry> fromPrefs = loadExcludedFilterEntriesFromPrefs();
+            if (!fromPrefs.isEmpty()) {
+                excludedEntriesCache = fromPrefs;
+                return fromPrefs;
+            }
+            ArrayList<ExcludedFilterEntry> out = new ArrayList<>();
+            RegexFilterDao dao = AyuData.getRegexFilterDao();
+            if (dao != null) {
+                try {
+                    List<RegexFilterGlobalExclusion> rows = dao.getAllExclusions();
+                    for (RegexFilterGlobalExclusion row : rows) {
+                        ExcludedFilterEntry entry = new ExcludedFilterEntry();
+                        entry.dialogId = row.dialogId;
+                        entry.filterId = row.filterId;
+                        out.add(entry);
+                    }
+                } catch (Exception e) {
+                    FileLog.e("AyuFilter.getExcludedFilterEntries", e);
+                }
+            }
+            if (!out.isEmpty()) {
+                saveExcludedEntries(out);
+            } else {
+                excludedEntriesCache = out;
+            }
             return excludedEntriesCache;
         }
-        ArrayList<ExcludedFilterEntry> out = new ArrayList<>();
-        RegexFilterDao dao = AyuData.getRegexFilterDao();
-        if (dao == null) {
-            return out;
-        }
-        try {
-            List<RegexFilterGlobalExclusion> rows = dao.getAllExclusions();
-            for (RegexFilterGlobalExclusion row : rows) {
-                ExcludedFilterEntry entry = new ExcludedFilterEntry();
-                entry.dialogId = row.dialogId;
-                entry.filterId = row.filterId;
-                out.add(entry);
-            }
-        } catch (Exception e) {
-            FileLog.e("AyuFilter.getExcludedFilterEntries", e);
-        }
-        if (!out.isEmpty()) {
-            saveExcludedEntries(out);
-        }
-        return out;
     }
 
     private static ArrayList<ExcludedFilterEntry> loadExcludedFilterEntriesFromPrefs() {

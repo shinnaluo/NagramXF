@@ -318,14 +318,41 @@ public class BaseNekoXSettingsActivity extends BaseFragment {
         if (!isHeaderRow(row)) {
             return false;
         }
-        if (!collapsedHeaderRows.remove(row)) {
+        CellGroup cellGroup = getCellGroup();
+        RecyclerListView.SelectionAdapter listAdapter = getListAdapter();
+        int adapterPosition = getAdapterPositionForRow(row);
+        boolean expanding = collapsedHeaderRows.remove(row);
+        if (!expanding) {
             collapsedHeaderRows.add(row);
         }
         foldMapDirty = true;
-        RecyclerListView.SelectionAdapter listAdapter = getListAdapter();
-        if (listAdapter != null) {
-            listAdapter.notifyDataSetChanged();
+        if (cellGroup == null || listAdapter == null) {
+            return true;
         }
+        // 只动这一组的内容区间，别整页重绑
+        int blockCount = 0;
+        ArrayList<AbstractConfigCell> rows = cellGroup.rows;
+        for (int i = row + 1; i < rows.size(); i++) {
+            AbstractConfigCell cell = rows.get(i);
+            int type = cell != null ? cell.getType() : CellGroup.ITEM_TYPE_TEXT_DETAIL;
+            if (type == CellGroup.ITEM_TYPE_HEADER) {
+                break;
+            }
+            blockCount++;
+        }
+        if (adapterPosition < 0) {
+            listAdapter.notifyDataSetChanged();
+            return true;
+        }
+        if (blockCount > 0) {
+            if (expanding) {
+                listAdapter.notifyItemRangeInserted(adapterPosition + 1, blockCount);
+            } else {
+                listAdapter.notifyItemRangeRemoved(adapterPosition + 1, blockCount);
+            }
+        }
+        // 标题自身的 ▾ / ▸ 标记要跟着换
+        listAdapter.notifyItemChanged(adapterPosition);
         return true;
     }
 
