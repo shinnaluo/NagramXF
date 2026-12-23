@@ -1407,10 +1407,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         @Override
         public boolean onInterceptTouchEvent(MotionEvent ev) {
             int action = ev.getActionMasked();
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            if (action == MotionEvent.ACTION_DOWN) {
+                // nxf: 纵向锁只在单次手势内有效。锁定后下面直接 return false，后续事件全部让给列表，
+                // onTouchEvent 收不到 UP，锁会跨手势残留，把下一次手势的 DOWN 一起挡掉
+                // （表现：列表能滑，但左右滑切分组彻底失效）。所以每次新按下先清锁。
+                verticalGestureLocked = false;
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
                 if (actionBar.isActionModeShowed()) {
                     allowMoving = true;
                 }
+                verticalGestureLocked = false;
             }
             if (verticalGestureLocked) {
                 return false;

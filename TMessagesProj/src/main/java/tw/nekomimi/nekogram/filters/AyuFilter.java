@@ -213,11 +213,14 @@ public class AyuFilter {
         }
     }
 
-    private static boolean isFilterMatch(FilterModel filter, CharSequence text) {
+
+    // nxf: 把“是否整体打码”的偏好读取提到循环外，一轮过滤只读一次偏好，
+    // 不再 每条消息 x 每个过滤器 各碰一次 SharedPreferences。
+    private static boolean isFilterMatch(FilterModel filter, CharSequence text, boolean maskMessages) {
         if (filter == null || !filter.enabled || filter.pattern == null || TextUtils.isEmpty(text)) {
             return false;
         }
-        if (filter.reversed && NaConfig.INSTANCE.getRegexFiltersMaskMessages().Bool()) {
+        if (filter.reversed && maskMessages) {
             return false;
         }
         boolean matched = filter.pattern.matcher(text).find();
@@ -225,10 +228,12 @@ public class AyuFilter {
     }
 
     private static boolean isFilteredInternal(CharSequence text, long dialogId) {
+        // nxf: 本方法每条消息都会进，偏好只读一次，传进匹配循环
+        final boolean maskMessages = NaConfig.INSTANCE.getRegexFiltersMaskMessages().Bool();
         ChatFilterEntry chatEntry = getChatFilterEntry(dialogId);
         if (chatEntry != null && chatEntry.filters != null) {
             for (var pattern : chatEntry.filters) {
-                if (isFilterMatch(pattern, text)) {
+                if (isFilterMatch(pattern, text, maskMessages)) {
                     return true;
                 }
             }
@@ -245,7 +250,7 @@ public class AyuFilter {
                 if (!TextUtils.isEmpty(pattern.id) && excludedFilterIds.contains(pattern.id)) {
                     continue;
                 }
-                if (isFilterMatch(pattern, text)) {
+                if (isFilterMatch(pattern, text, maskMessages)) {
                     return true;
                 }
             }
@@ -420,7 +425,20 @@ public class AyuFilter {
     }
 
     public static boolean shouldMaskMessage(MessageObject msg, MessageObject.GroupedMessages group) {
-        return shouldMaskFilteredMessage(msg, group) || (shouldMaskIgnoredBlockedMessages() && isIgnoredBlockedMessage(msg));
+        if (msg == null) {
+            return false;
+        }
+        // nxf: 原来这条链要碰 5~8 次 SharedPreferences（每绑定一条消息都会走），
+        // 这里把偏好读一遍后按分支短路，语义与旧实现一致。
+        final boolean enabled = NaConfig.INSTANCE.getRegexFiltersEnabled().Bool();
+        final boolean mask = enabled && NaConfig.INSTANCE.getRegexFiltersMaskMessages().Bool();
+        if (!mask) {
+            return false;
+        }
+        if (!NaConfig.INSTANCE.getRegexFiltersHideOnlyMatched().Bool() && isFiltered(msg, group)) {
+            return true;
+        }
+        return NekoConfig.ignoreBlocked.Bool() && isIgnoredBlockedMessage(msg);
     }
 
     public static ArrayList<TLRPC.MessageEntity> addSpoilerEntities(MessageObject msg, ArrayList<TLRPC.MessageEntity> original, CharSequence text) {
@@ -492,6 +510,11 @@ public class AyuFilter {
     }
 
     public static boolean hasMaskedFilterSpan(CharSequence text) {
+        // nxf: 这个方法在 ChatMessageCell 的绘制里逐文本块调用，getSpans 每次都要分配数组。
+        // 打码标记只可能由“整体打码”或“仅隐藏匹配片段”两种模式产生，两者都没开时直接跳过。
+        if (!NaConfig.INSTANCE.getRegexFiltersEnabled().Bool() || !NaConfig.INSTANCE.getRegexFiltersMaskMessages().Bool()) {
+            return false;
+        }
         if (!(text instanceof Spanned spanned) || spanned.length() == 0) {
             return false;
         }
