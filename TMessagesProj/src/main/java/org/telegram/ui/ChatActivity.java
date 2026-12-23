@@ -4391,6 +4391,18 @@ public class ChatActivity extends BaseFragment implements
         protected void onAddToFilterClick(String text) {
             if (chatActivity != null) {
                 chatActivity.presentFragment(new RegexFilterEditActivity(chatActivity.getDialogId(), text));
+                // nxf: 加入过滤器后立即退出消息选中状态，避免返回会话仍停留在高亮选中态
+                if (chatActivity.actionBar != null && chatActivity.actionBar.isActionModeShowed()) {
+                    chatActivity.clearSelectionMode();
+                }
+                if (chatActivity.textSelectionHelper != null) {
+                    chatActivity.textSelectionHelper.clear(true);
+                }
+                AndroidUtilities.runOnUIThread(() -> {
+                    if (chatActivity.textSelectionHelper != null) {
+                        chatActivity.textSelectionHelper.clear(true);
+                    }
+                }, 300);
             }
         }
 

@@ -2218,6 +2218,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
 
         @Override
         public boolean onTouchEvent(MotionEvent e) {
+            if (e != null && e.getAction() == MotionEvent.ACTION_DOWN) {
+                // nxf: 兜底清理残留状态。右滑容器动画回调一旦丢失（快速返回/动画被打断），
+                // rightFragmentTransitionInProgress 会永久停在 true，列表在 ACTION_DOWN 直接返回 false，
+                // 表现为聊天列表无法上下滚动、但父容器的左右滑动切换文件夹仍可用。
+                if (rightFragmentTransitionInProgress && rightSlidingDialogContainer != null && !rightSlidingDialogContainer.hasFragment()) {
+                    rightFragmentTransitionInProgress = false;
+                }
+                if (waitingForScrollFinished && getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+                    waitingForScrollFinished = false;
+                }
+            }
             if (fastScrollAnimationRunning || waitingForScrollFinished || rightFragmentTransitionInProgress) {
                 return false;
             }
