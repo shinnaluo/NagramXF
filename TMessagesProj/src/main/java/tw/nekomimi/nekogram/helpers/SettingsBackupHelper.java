@@ -530,37 +530,17 @@ public final class SettingsBackupHelper {
         MessagesController controller = MessagesController.getInstance(UserConfig.selectedAccount);
         HashMap<String, Long> byUsername = new HashMap<>();
         HashMap<String, ArrayList<Long>> byTitle = new HashMap<>();
-        for (TLRPC.Dialog dialog : new ArrayList<>(controller.dialogs)) {
-            if (dialog == null || dialog.id == 0) {
+        for (TLRPC.User user : controller.getUsers().values()) {
+            if (user == null || user.id == 0) {
                 continue;
             }
-            long id = dialog.id;
-            String username;
-            String title;
-            TLRPC.User user = controller.getUser(id);
-            if (user != null) {
-                username = UserObject.getPublicUsername(user);
-                title = UserObject.getUserName(user);
-            } else {
-                TLRPC.Chat chat = controller.getChat(id);
-                if (chat == null) {
-                    continue;
-                }
-                username = ChatObject.getPublicUsername(chat);
-                title = chat.title;
+            addCandidate(byUsername, byTitle, user.id, UserObject.getPublicUsername(user), UserObject.getUserName(user));
+        }
+        for (TLRPC.Chat chat : controller.getChats().values()) {
+            if (chat == null || chat.id == 0) {
+                continue;
             }
-            if (username != null && !username.isEmpty()) {
-                byUsername.put(username.toLowerCase(), id);
-            }
-            if (title != null && !title.isEmpty()) {
-                String titleKey = title.toLowerCase();
-                ArrayList<Long> list = byTitle.get(titleKey);
-                if (list == null) {
-                    list = new ArrayList<>();
-                    byTitle.put(titleKey, list);
-                }
-                list.add(id);
-            }
+            addCandidate(byUsername, byTitle, -chat.id, ChatObject.getPublicUsername(chat), chat.title);
         }
         for (Map.Entry<String, JsonElement> entry : index.entrySet()) {
             long oldId;
@@ -594,6 +574,20 @@ public final class SettingsBackupHelper {
         return remap;
     }
 
+    private static void addCandidate(HashMap<String, Long> byUsername, HashMap<String, ArrayList<Long>> byTitle, long dialogId, String username, String title) {
+        if (username != null && !username.isEmpty()) {
+            byUsername.put(username.toLowerCase(), dialogId);
+        }
+        if (title != null && !title.isEmpty()) {
+            String titleKey = title.toLowerCase();
+            ArrayList<Long> list = byTitle.get(titleKey);
+            if (list == null) {
+                list = new ArrayList<>();
+                byTitle.put(titleKey, list);
+            }
+            list.add(dialogId);
+        }
+    }
     private static void remapLongArray(JsonObject object, String key, HashMap<Long, Long> remap) {
         JsonElement element = object.get(key);
         if (element == null || !element.isJsonArray()) {
