@@ -127,7 +127,7 @@ public final class SettingsBackupHelper {
 
         mainconfig.add("web_restricted_domains2");
 
-        spToJSON("mainconfig", configJson, mainconfig::contains);
+        spToJSON("mainconfig", configJson, key -> mainconfig.contains(key) || isBackupableMainConfigKey(key, isCloud));
         if (!isCloud) spToJSON("themeconfig", configJson, null);
         // Web Push keys and token are bound to this device's push registration
         spToJSON("nkmrcfg", configJson, key -> !key.startsWith("PushServiceTypeUnifiedWebPush") && !"PushServiceTypeUnifiedSimple".equals(key), includeApiKeys);
@@ -135,8 +135,43 @@ public final class SettingsBackupHelper {
         spToJSON("pillstackconfig", configJson, null, includeApiKeys);
         spToJSON("aichatconfig", configJson, includeApiKeys ? null : key -> !"services".equals(key), true);
         spToJSON("ayughostexclusionsconfig", configJson, null, includeApiKeys);
+        // nxf: 通知设置（含每个账号的通知开关、会话例外、提示音）以前完全没有进备份，
+        // 这里把 notifications0 / notifications1 ... 这些偏好文件一并导出
+        backupNotificationPreferences(configJson);
 
         return configJson.toString(indentSpaces);
+    }
+
+    /** 除了明确跟本机/本账号绑定、换设备后不该照搬的键，mainconfig 里的设置一律备份 */
+    private static boolean isBackupableMainConfigKey(String key, boolean isCloud) {
+        if (isCloud && "theme".equals(key)) {
+            return false;
+        }
+        return !"currentAccount".equals(key)
+                && !"registeredForPush".equals(key)
+                && !"lastAccountCheck".equals(key)
+                && !key.startsWith("push");
+    }
+
+    private static void backupNotificationPreferences(JSONObject configJson) {
+        try {
+            java.io.File filesDir = ApplicationLoader.applicationContext.getFilesDir();
+            if (filesDir == null) {
+                return;
+            }
+            java.io.File prefsDir = new java.io.File(filesDir.getParentFile(), "shared_prefs");
+            java.io.File[] files = prefsDir.listFiles();
+            if (files == null) {
+                return;
+            }
+            for (java.io.File file : files) {
+                String name = file.getName();
+                if (name.startsWith("notifications") && name.endsWith(".xml")) {
+                    spToJSON(name.substring(0, name.length() - 4), configJson, null);
+                }
+            }
+        } catch (Exception ignore) {
+        }
     }
 
     private static void spToJSON(String sp, JSONObject object, Function<String, Boolean> filter) throws JSONException {
