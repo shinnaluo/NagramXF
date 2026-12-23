@@ -495,7 +495,16 @@ void Datacenter::resetAddressAndPortNum() {
     storeCurrentAddressAndPortNum();
 }
 
+// nxf: 13.4.x 把「DNS 配置下发的备用地址」接进了没有临时密钥时的首选连接路径。
+// 这些地址在部分 VPN / 分应用代理下根本不通（TLS hash 不匹配），而 DNS 配置每次只回同一批地址，
+// 表现就是界面一直停在“连接中”。上游 #240 只加了超时回退，仍会先去撞它们。
+// 这里直接关掉备用地址，回到 13.2 之前的行为：只用常规 DC 地址。
+static constexpr bool useDnsConfigTempAddresses = false;
+
 bool Datacenter::isUsingTempAddresses() {
+    if (!useDnsConfigTempAddresses) {
+        return false;
+    }
     // only the current datacenter goes back to the usual addresses on timeouts, so only it skips the temp ones
     bool skipped = tempAddressesSkipped && datacenterId == ConnectionsManager::getInstance(instanceNum).currentDatacenterId;
     return !skipped && (authKeyPerm == nullptr || PFS_ENABLED && authKeyTemp == nullptr) && !addressesIpv4Temp.empty();
