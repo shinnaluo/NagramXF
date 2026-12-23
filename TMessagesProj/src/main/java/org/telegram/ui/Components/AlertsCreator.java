@@ -2804,20 +2804,9 @@ public class AlertsCreator {
             lastMessageIsJoined = true;
         }
 
-        if (user != null && user.bot && user.id != UserObject.VERIFY) {
-            cell[0] = new CheckBoxCell(context, 1, resourcesProvider);
-            cell[0].setBackground(Theme.getSelectorDrawable(false));
-            cell[0].setText(getString(R.string.BlockBot), "", false, false);
-            cell[0].setPadding(LocaleController.isRTL ? dp(16) : dp(8), dp(10), LocaleController.isRTL ? dp(8) : dp(16), dp(10));
-            cell[0].setChecked(deleteForAll[0] = true, false);
-            cell[0].setMultiline(true);
-            frameLayout.addView(cell[0], LayoutHelper.createFrame(LayoutHelper.MATCH_PARENT, 48, Gravity.BOTTOM | Gravity.LEFT, 0, 0, 0, 0));
-            cell[0].setOnClickListener(v -> {
-                CheckBoxCell cell1 = (CheckBoxCell) v;
-                deleteForAll[0] = !deleteForAll[0];
-                cell1.setChecked(deleteForAll[0], true);
-            });
-        } else if (!second && (secret && !clear || canDeleteInbox) && !UserObject.isDeleted(user) && !lastMessageIsJoined || (deleteChatForAll = checkDeleteForAll && !clear && chat != null && chat.creator)) {
+        // nxf: 机器人会话的删除确认框不再放“屏蔽机器人”勾选项；是否屏蔽改由会话菜单里
+        // “删除” / “删除并屏蔽”两个独立入口决定，避免每次删除都要再做一次选择
+        if (!second && (secret && !clear || canDeleteInbox) && !UserObject.isDeleted(user) && !lastMessageIsJoined || (deleteChatForAll = checkDeleteForAll && !clear && chat != null && chat.creator)) {
             cell[0] = new CheckBoxCell(context, 1, resourcesProvider);
             cell[0].setBackground(Theme.getSelectorDrawable(false));
             final boolean deleteChatForAllFinal = deleteChatForAll;
@@ -2928,11 +2917,7 @@ public class AlertsCreator {
                         if (user.id == selfUserId) {
                             messageTextView.setText(replaceTags(LocaleController.getString(R.string.AreYouSureDeleteThisChatSavedMessages)));
                         } else {
-                            if (user.bot && !user.support) {
-                                messageTextView.setText(replaceTags(LocaleController.formatString(R.string.AreYouSureDeleteThisChatWithBotWithCheckmark, UserObject.getUserName(user))));
-                            } else {
-                                messageTextView.setText(replaceTags(LocaleController.formatString(R.string.AreYouSureDeleteThisChatWithUser, UserObject.getUserName(user))));
-                            }
+                            messageTextView.setText(replaceTags(LocaleController.formatString(R.string.AreYouSureDeleteThisChatWithUser, UserObject.getUserName(user))));
                         }
                     }
                 } else if (ChatObject.isChannel(chat)) {
