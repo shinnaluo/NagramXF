@@ -699,8 +699,6 @@ public class AyuMessagesController {
         deletedMessage.messageId = prefs.getMessageId();
         deletedMessage.entityCreateDate = prefs.getRequestCatchTime();
 
-        FileLog.d("saving message " + prefs.getMessageId() + " for " + prefs.getDialogId() + " with topic " + prefs.getTopicId());
-
         AyuMessageUtils.map(prefs, deletedMessage);
         AyuMessageUtils.mapMedia(prefs, deletedMessage, true);
 

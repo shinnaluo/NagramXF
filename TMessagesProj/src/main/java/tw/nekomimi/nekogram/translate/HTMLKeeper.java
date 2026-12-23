@@ -36,12 +36,52 @@ import org.telegram.ui.Components.TextStyleSpan;
 
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Locale;
 import java.util.regex.Pattern;
 
 /** @noinspection UnnecessaryUnicodeEscape, SequencedCollectionMethodCanBeUsed */
 public class HTMLKeeper {
     final private static String[] list_html_params = new String[]{"b", "i", "u", "s", "tt", "a", "q", "tg-emoji", "blockquote", "tg-pre"};
+
+    // nxf: fixStrangeSpace 用到的常量串，一次算好复用（原来每次调用要跑 90 次 String.format）。
+    private static final String[] TAG_OPEN = new String[list_html_params.length];
+    private static final String[] TAG_CLOSE = new String[list_html_params.length];
+    private static final String[][] TAG_OPEN_VARIANTS = new String[list_html_params.length][];
+    private static final String[][] TAG_CLOSE_VARIANTS = new String[list_html_params.length][];
+
+    static {
+        for (int i = 0; i < list_html_params.length; i++) {
+            final String p = list_html_params[i];
+            TAG_OPEN[i] = "<" + p + ">";
+            TAG_CLOSE[i] = "</" + p + ">";
+            TAG_OPEN_VARIANTS[i] = new String[]{"< " + p + ">", "<" + p + " >", "< " + p + " >"};
+            TAG_CLOSE_VARIANTS[i] = new String[]{
+                    "</ " + p + ">",
+                    "< / " + p + ">",
+                    "< /" + p + ">",
+                    "< /" + p + " >",
+                    "</" + p + " >",
+                    "< / " + p + " >"
+            };
+        }
+    }
+
+    private static final String[] PAIR_OLD = new String[list_html_params.length * list_html_params.length];
+    private static final String[] PAIR_NEW = new String[list_html_params.length * list_html_params.length];
+    private static final String[] PAIR_CLOSE_OLD = new String[list_html_params.length * list_html_params.length];
+    private static final String[] PAIR_CLOSE_NEW = new String[list_html_params.length * list_html_params.length];
+
+    static {
+        int k = 0;
+        for (String p1 : list_html_params) {
+            for (String p2 : list_html_params) {
+                PAIR_OLD[k] = "<" + p1 + "-" + p2 + ">";
+                PAIR_NEW[k] = "<" + p1 + "><" + p2 + ">";
+                PAIR_CLOSE_OLD[k] = "</" + p1 + "-" + p2 + ">";
+                PAIR_CLOSE_NEW[k] = "</" + p2 + "></" + p1 + ">";
+                k++;
+            }
+        }
+    }
 
     private static final Pattern PATTERN_A_HREF = Pattern.compile("<a href=\".*?\">");
     private static final Pattern PATTERN_SPAN_COLOR_TO_Q = Pattern.compile("<span style=\"color:.*?;\">(.*?)</span>");
@@ -382,18 +422,19 @@ public class HTMLKeeper {
 
     // VARIOUS HTML FIXERS
     private static String fixStrangeSpace(String string) {
-        for (String list_param : list_html_params) {
-            String fixedStart = String.format(Locale.US, "<%s>", list_param);
-            String fixedEnd = String.format(Locale.US, "</%s>", list_param);
-            string = string.replace(String.format(Locale.US, "< %s>", list_param), fixedStart);
-            string = string.replace(String.format(Locale.US, "<%s >", list_param), fixedStart);
-            string = string.replace(String.format(Locale.US, "< %s >", list_param), fixedStart);
-            string = string.replace(String.format(Locale.US, "</ %s>", list_param), fixedEnd);
-            string = string.replace(String.format(Locale.US, "< / %s>", list_param), fixedEnd);
-            string = string.replace(String.format(Locale.US, "< /%s>", list_param), fixedEnd);
-            string = string.replace(String.format(Locale.US, "< /%s >", list_param), fixedEnd);
-            string = string.replace(String.format(Locale.US, "</%s >", list_param), fixedEnd);
-            string = string.replace(String.format(Locale.US, "< / %s >", list_param), fixedEnd);
+        // nxf: 原来每个标签要现拼 9 次 String.format（10 个标签 = 90 次格式化），
+        // 每翻译一条消息就跑一遍。这些串都是常量，改成类加载时算好，热路径只剩 replace。
+        for (int i = 0; i < list_html_params.length; i++) {
+            String fixedStart = TAG_OPEN[i];
+            String fixedEnd = TAG_CLOSE[i];
+            String[] openVariants = TAG_OPEN_VARIANTS[i];
+            for (int j = 0; j < openVariants.length; j++) {
+                string = string.replace(openVariants[j], fixedStart);
+            }
+            String[] closeVariants = TAG_CLOSE_VARIANTS[i];
+            for (int j = 0; j < closeVariants.length; j++) {
+                string = string.replace(closeVariants[j], fixedEnd);
+            }
         }
         return string;
     }
@@ -409,11 +450,12 @@ public class HTMLKeeper {
     }
 
     private static String fixDoubleHtmlElement(String string) {
-        for (String list_param : list_html_params) {
-            for (String list_param2 : list_html_params) {
-                string = string.replace("<" + list_param + "-" + list_param2 + ">", "<" + list_param + "><" + list_param2 + ">");
-                string = string.replace("</" + list_param + "-" + list_param2 + ">", "</" + list_param2 + "></" + list_param + ">");
-            }
+        // nxf: 内层 100 种组合的两个待替换串同样是常量，类加载时算好，避免每次翻译都现拼 200 个字符串。
+        for (int i = 0; i < PAIR_OLD.length; i++) {
+            string = string.replace(PAIR_OLD[i], PAIR_NEW[i]);
+        }
+        for (int i = 0; i < PAIR_CLOSE_OLD.length; i++) {
+            string = string.replace(PAIR_CLOSE_OLD[i], PAIR_CLOSE_NEW[i]);
         }
         return string;
     }

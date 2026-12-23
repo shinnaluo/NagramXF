@@ -239,6 +239,15 @@ public final class SettingsBackupHelper {
             restart.show();
         } catch (Exception e) {
             AlertUtil.showSimpleAlert(context, e);
+        } finally {
+            // nxf: 导入用的临时文件读完就删，避免缓存目录里一直留着备份副本
+            if (settingsFile != null) {
+                try {
+                    //noinspection ResultOfMethodCallIgnored
+                    settingsFile.delete();
+                } catch (Exception ignore) {
+                }
+            }
         }
     }
 

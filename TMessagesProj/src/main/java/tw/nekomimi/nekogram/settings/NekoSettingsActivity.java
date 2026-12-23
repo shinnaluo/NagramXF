@@ -36,6 +36,7 @@ import com.exteragram.messenger.plugins.ui.PluginsActivity;
 
 import org.telegram.messenger.AndroidUtilities;
 import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.FileLog;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SendMessagesHelper;
 import org.telegram.ui.ActionBar.ActionBar;
@@ -516,20 +517,31 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
                 String tempFile = UUID.randomUUID().toString().replace("-", "") + ".nekox-settings.json";
                 File file = new File(cacheDir.getPath(), tempFile);
                 try {
-                    final InputStream inputStream = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri);
-                    if (inputStream != null) {
-                        OutputStream outputStream = new FileOutputStream(file);
-                        final byte[] buffer = new byte[4 * 1024];
-                        int read;
-                        while ((read = inputStream.read(buffer)) != -1) {
-                            outputStream.write(buffer, 0, read);
+                    // nxf: 还原用的临时备份文件以前从不清理，缓存目录会一直堆着几份几十 KB~几 MB 的 json。
+                    // 每次导入前先把历史遗留的清掉（本次要写的这份后面导入完也会删）。
+                    File[] stale = cacheDir.listFiles((dir, name) -> name.endsWith(".nekox-settings.json"));
+                    if (stale != null) {
+                        for (File old : stale) {
+                            //noinspection ResultOfMethodCallIgnored
+                            old.delete();
                         }
-                        inputStream.close();
-                        outputStream.flush();
-                        outputStream.close();
-                        SettingsBackupHelper.importSettings(getParentActivity(), file);
                     }
-                } catch (Exception ignore) {
+                    try (InputStream inputStream = ApplicationLoader.applicationContext.getContentResolver().openInputStream(uri)) {
+                        if (inputStream != null) {
+                            try (OutputStream outputStream = new FileOutputStream(file)) {
+                                final byte[] buffer = new byte[4 * 1024];
+                                int read;
+                                while ((read = inputStream.read(buffer)) != -1) {
+                                    outputStream.write(buffer, 0, read);
+                                }
+                            }
+                            SettingsBackupHelper.importSettings(getParentActivity(), file);
+                        }
+                    }
+                } catch (Exception e) {
+                    // nxf: 原来是 catch (Exception ignore) 静默吞掉，文件读不出来时用户点了还原完全没反馈
+                    FileLog.e(e);
+                    AlertUtil.showSimpleAlert(getParentActivity(), e);
                 }
             }
             super.onActivityResultFragment(requestCode, resultCode, data);
