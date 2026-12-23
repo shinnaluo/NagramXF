@@ -421,9 +421,29 @@ public class CanaryRegressionTest {
             awaitStableFrames("local video rendered", () -> {
                 try { return firstFrame.getBoolean(viewer); } catch (IllegalAccessException e) { return false; }
             });
-            onUi(() -> {
+            View bar = onUi(() -> {
                 viewer.getVideoPlayer().pause();
-                instrumentation.checkpoint("viewer preset=" + preset + " firstFrame=true bytes=" + playing.length());
+                View controls = (View) field(PhotoViewer.class, "actionBar").get(viewer);
+                boolean visible = field(PhotoViewer.class, "isActionBarVisible").getBoolean(viewer);
+                instrumentation.checkpoint("viewer preset=" + preset + " firstFrame=true bytes=" + playing.length()
+                        + " controls=" + visible + " bar=" + videoViewState(controls));
+                if (!visible) {
+                    // Tap away from the play button and from the next/previous media targets.
+                    View frame = viewer.centerImage.getParentView();
+                    long now = SystemClock.uptimeMillis();
+                    MotionEvent tap = MotionEvent.obtain(now, now, MotionEvent.ACTION_UP,
+                            frame.getWidth() * .5f, frame.getHeight() * .3f, 0);
+                    try { assertTrue("show video controls", viewer.onSingleTapConfirmed(tap)); }
+                    finally { tap.recycle(); }
+                }
+                return controls;
+            });
+            awaitStableFrames("playback controls", () -> bar.isShown() && bar.getAlpha() >= .99f);
+            onUi(() -> {
+                instrumentation.checkpoint("viewer controls bar=" + videoViewState(bar)
+                        + " menu=" + videoViewState((View) field(PhotoViewer.class, "menuItem").get(viewer))
+                        + " video=" + videoViewState((View) field(PhotoViewer.class, "videoItem").get(viewer))
+                        + " fullscreen=" + videoViewState(((View[]) field(PhotoViewer.class, "fullscreenButton").get(viewer))[0]));
                 return null;
             });
             check.run(viewer, playing == full ? low : full);
@@ -440,10 +460,15 @@ public class CanaryRegressionTest {
         }
     }
 
+    private static String videoViewState(View view) {
+        return view.getVisibility() + "/" + view.isShown() + "/" + view.getAlpha() + "/" + view.getWidth() + "x" + view.getHeight();
+    }
+
     private static ActionBarMenuItem openVideoMenu(PhotoViewer viewer, String name) throws Exception {
         ActionBarMenuItem menu = onUi(() -> {
             ActionBarMenuItem item = (ActionBarMenuItem) field(PhotoViewer.class, name).get(viewer);
-            assertTrue(name, item.isShown() && item.performClick());
+            assertTrue(name + " visible: " + videoViewState(item), item.isShown() && item.getAlpha() > 0);
+            assertTrue(name + " click", item.performClick());
             return item;
         });
         long start = SystemClock.uptimeMillis();
@@ -2089,7 +2114,8 @@ public class CanaryRegressionTest {
             withLocalVideo(1, (viewer, other) -> {
                 View frame = onUi(() -> {
                     View fullscreen = ((View[]) field(PhotoViewer.class, "fullscreenButton").get(viewer))[0];
-                    assertTrue(fullscreen.isShown() && fullscreen.getAlpha() > 0 && fullscreen.performClick());
+                    assertTrue("fullscreen visible: " + videoViewState(fullscreen), fullscreen.isShown() && fullscreen.getAlpha() > 0);
+                    assertTrue("fullscreen click", fullscreen.performClick());
                     return viewer.centerImage.getParentView();
                 });
                 awaitStableFrames("landscape video", () -> frame.isAttachedToWindow() && frame.getWidth() > frame.getHeight());
