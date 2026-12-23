@@ -122,6 +122,7 @@ import org.telegram.ui.iv.RichTextStyle;
 import org.telegram.utils.glass.source.GlassSourceColor;
 
 import java.io.File;
+import java.io.FileNotFoundException;
 import java.io.FileOutputStream;
 import java.io.InputStream;
 import java.lang.reflect.Field;
@@ -551,35 +552,47 @@ public class CanaryRegressionTest {
                         for (int i = 0; i < 2; i++) {
                             var row = (ActionBarMenuSubItem) chooser.buttonsLayout.getChildAt(i);
                             if (row.getTextView().getText().toString().startsWith(label)) {
+                                instrumentation.checkpoint("gallery preset=" + preset + " rows=2 noImplicitWrite=true selecting=" + height + "p");
                                 assertTrue(row.isShown() && row.performClick());
                                 return null;
                             }
                         }
                         throw new AssertionError("Missing " + height + "p row");
                     });
-                    // MediaStore publishes the row before the writer closes its output stream.
-                    long deadline = SystemClock.uptimeMillis() + 10000;
+                    // A MediaStore insert can be visible before openOutputStream creates the file.
+                    long start = SystemClock.uptimeMillis();
                     byte[] expected = Files.readAllBytes(selected.toPath());
                     byte[] actual = null;
                     Uri output = null;
-                    while (SystemClock.uptimeMillis() < deadline) {
-                        output = savedVideo(folder);
+                    int pendingReads = 0;
+                    while (SystemClock.uptimeMillis() - start < 10000) {
+                        Uri row = savedVideo(folder);
+                        if (output == null) output = row;
+                        else assertEquals("same gallery entry", output, row);
                         if (output != null) {
                             try (InputStream input = activity.getContentResolver().openInputStream(output)) {
+                                assertNotNull("gallery input", input);
                                 actual = input.readAllBytes();
+                            } catch (FileNotFoundException e) {
+                                if (actual != null || e.getMessage() == null || !e.getMessage().contains("ENOENT")) throw e;
+                                if (pendingReads++ == 0) instrumentation.checkpoint("gallery row present before file creation");
                             }
-                            if (actual.length >= expected.length) break;
+                            if (actual != null && actual.length >= expected.length) break;
                         }
                         SystemClock.sleep(100);
                     }
                     assertNotNull("gallery output", output);
+                    assertNotNull("gallery row still unreadable after 10s", actual);
+                    assertEquals("one stable gallery entry", output, savedVideo(folder));
                     try (MediaMetadataRetriever metadata = new MediaMetadataRetriever()) {
                         metadata.setDataSource(activity, output);
                         String width = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_WIDTH);
                         String savedHeight = metadata.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT);
                         byte[] hash = MessageDigest.getInstance("SHA-256").digest(actual);
                         instrumentation.checkpoint("gallery preset=" + preset + " selected=" + height + "p saved=" + width + "x" + savedHeight
-                                + " bytes=" + actual.length + " sha256=" + String.format("%064x", new BigInteger(1, hash)));
+                                + " bytes=" + actual.length + " pendingReads=" + pendingReads + " elapsedMs=" + (SystemClock.uptimeMillis() - start)
+                                + " sha256=" + String.format(java.util.Locale.ROOT, "%064x", new BigInteger(1, hash)));
+                        assertEquals(height == 720 ? "1080" : "1920", width);
                         assertEquals(String.valueOf(height), savedHeight);
                         assertTrue("selected file differs", Arrays.equals(expected, actual));
                     }
