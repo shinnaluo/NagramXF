@@ -176,6 +176,11 @@ import tw.nekomimi.nekogram.NekoConfig;
 @SuppressLint("NewApi")
 public class VoIPService extends Service implements SensorEventListener, AudioManager.OnAudioFocusChangeListener, NotificationCenter.NotificationCenterDelegate, VoIPServiceState {
 
+	// Lite build: tgcalls/WebRTC are not compiled into libtmessages, so no call can ever be set up.
+	// Guard the whole service so a stray incoming call fails silently instead of hitting missing JNI symbols.
+	public static final boolean CALLS_DISABLED = true;
+
+
 	public static final int CALL_MIN_LAYER = 65;
 
 	public static final int STATE_HANGING_UP = 10;
@@ -4935,6 +4940,13 @@ public class VoIPService extends Service implements SensorEventListener, AudioMa
 	@Override
 	public void onCreate() {
 		super.onCreate();
+		if (CALLS_DISABLED) {
+			if (BuildVars.LOGS_ENABLED) {
+				FileLog.d("VoIPService: calls are disabled in this build, stopping");
+			}
+			stopSelf();
+			return;
+		}
 		if (BuildVars.LOGS_ENABLED) {
 			FileLog.d("=============== VoIPService STARTING ===============");
 		}

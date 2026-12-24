@@ -9389,6 +9389,10 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (VoIPService.CALLS_DISABLED) {
+            finish();
+            return;
+        }
 
         parentActivity.addOnUserLeaveHintListener(onUserLeaveHintListener);
     }

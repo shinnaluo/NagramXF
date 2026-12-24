@@ -196,8 +196,8 @@ set_property(TARGET sqlite PROPERTY INTERFACE_COMPILE_OPTIONS
 set_property(TARGET sqlite PROPERTY INTERFACE_COMPILE_DEFINITIONS
         NULL=0 SOCKLEN_T=socklen_t LOCALE_NOT_USED ANDROID_NDK DISABLE_IMPORTGL AVOID_TABLES ANDROID_TILE_BASED_DECODE HAVE_STRCHRNUL=0 ANDROID_ARMV6_IDCT)
 
-#voip
-include(${CMAKE_HOME_DIRECTORY}/voip/CMakeLists.txt)
+#voip removed: calls (tgcalls/webrtc) are not built in this lite build
+#include(${CMAKE_HOME_DIRECTORY}/voip/CMakeLists.txt)
 
 set(NATIVE_LIB "tmessages.49")
 
@@ -282,8 +282,6 @@ target_include_directories(${NATIVE_LIB} PUBLIC
         tlottie/include
         tinylid/include
         prebuild/include/tinyasr
-        tgcalls/
-        webrtc/
         td/tde2e
         td/tde2e/td/e2e
 )
@@ -293,10 +291,6 @@ target_link_options(${NATIVE_LIB} PRIVATE "-Wl,-z,common-page-size=16384")
 target_link_options(${NATIVE_LIB} PRIVATE ${TMESSAGES_LINKER_FLAGS})
 target_link_options(${NATIVE_LIB} PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
 target_link_libraries(${NATIVE_LIB}
-        -Wl,--whole-archive rnnoise openh264 voipandroid -Wl,--no-whole-archive
-        webrtc_absl
-        tgcalls
-        tgcalls_tp
         tgnet
         prisma
         tgrust

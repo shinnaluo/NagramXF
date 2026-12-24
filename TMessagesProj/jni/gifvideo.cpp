@@ -10,8 +10,6 @@
 #include <libyuv.h>
 #include <tgnet/FileLog.h>
 #include "tgnet/ConnectionsManager.h"
-#include "voip/webrtc/common_video/h264/sps_parser.h"
-#include "voip/webrtc/common_video/h264/h264_common.h"
 #include "c_utils.h"
 #include "gifvideo/sws_context_holder.h"
 #include "gifvideo/video_frame_reader.h"
