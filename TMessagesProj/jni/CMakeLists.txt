@@ -226,12 +226,7 @@ add_library(${NATIVE_LIB} SHARED
 # filter pass; no widget code reaches either) is Rust in tgrust, with its JNI in the client library
 # (twidget_client_sources).
 include(twidget/twidget.cmake)
-add_library(twidget SHARED twidget/twidget-onload.cpp twidget/twidget-seccomp.cpp)
-twidget_target_sources(twidget)
 twidget_client_sources(${NATIVE_LIB})
-target_link_options(twidget PRIVATE "-Wl,-z,max-page-size=16384")
-target_link_options(twidget PRIVATE ${TMESSAGES_LINKER_FLAGS})
-target_link_options(twidget PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/twidget/exports.map")
 
 # [DICTATION] tinylid: spoken language identification (Rust, C API) — JNI bridge; the library is in the prebuilt tgrust
 target_sources(${NATIVE_LIB} PRIVATE tinylid_jni.c)

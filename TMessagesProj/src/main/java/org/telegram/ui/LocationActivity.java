@@ -84,7 +84,7 @@ import org.telegram.messenger.LocationController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
-import org.telegram.messenger.MapLibreMapsProvider;
+import org.telegram.messenger.NoopMapsProvider;
 import org.telegram.messenger.R;
 import org.telegram.messenger.UserConfig;
 import org.telegram.messenger.SharedConfig;
@@ -483,7 +483,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         mapTypeButton = menu.addItem(0, R.drawable.msg_map_type);
         mapTypeButton.addSubItem(map_list_menu_map, R.drawable.msg_map, getString(R.string.Map));
         mapTypeButton.addSubItem(map_list_menu_satellite, R.drawable.msg_satellite, getString(R.string.Satellite));
-        if (!(ApplicationLoader.getMapsProvider() instanceof MapLibreMapsProvider)) {
+        if (!(ApplicationLoader.getMapsProvider() instanceof NoopMapsProvider)) {
             mapTypeButton.addSubItem(map_list_menu_hybrid, R.drawable.msg_hybrid, getString(R.string.Hybrid));
         }
         mapTypeButton.setContentDescription(getString(R.string.AccDescrMoreOptions));
@@ -2562,7 +2562,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         if (!onResumeCalled || locationDenied || map == null) {
             return;
         }
-        if (ApplicationLoader.getMapsProvider() instanceof MapLibreMapsProvider) {
+        if (ApplicationLoader.getMapsProvider() instanceof NoopMapsProvider) {
             // MapLibre supplies updates without its visual location layer, even without Play Services.
             map.setOnMyLocationChangeListener(this::onLocationUpdate);
             return;
@@ -2582,7 +2582,7 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     }
 
     private void stopLocationUpdates() {
-        if (map != null && ApplicationLoader.getMapsProvider() instanceof MapLibreMapsProvider) {
+        if (map != null && ApplicationLoader.getMapsProvider() instanceof NoopMapsProvider) {
             map.setOnMyLocationChangeListener(null);
         }
         if (locationListener == null) {

@@ -61,7 +61,6 @@ import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
 
 import tw.nekomimi.nekogram.NekoConfig;
-import org.maplibre.android.MapLibre;
 import xyz.nextalone.nagram.NaConfig;
 import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.exteragram.messenger.ExteraConfig;
@@ -145,11 +144,7 @@ public class ApplicationLoader extends Application {
 
     public static IMapsProvider getMapsProvider() {
         if (mapsProvider == null) {
-            if (NekoConfig.useOpenFreeMap.Bool()) {
-                mapsProvider = new MapLibreMapsProvider();
-            } else {
-                mapsProvider = new GoogleMapsProvider();
-            }
+            mapsProvider = new NoopMapsProvider();
         }
         return mapsProvider;
     }
@@ -437,9 +432,6 @@ public class ApplicationLoader extends Application {
         ExteraConfig.loadConfig();
         PluginsController.prepareNativeRuntimeEarly();
 
-        if (NekoConfig.useOpenFreeMap.Bool()) {
-            MapLibre.getInstance(applicationContext);
-        }
 
         LauncherIconController.tryFixLauncherIconIfNeeded();
         ProxyRotationController.init();
