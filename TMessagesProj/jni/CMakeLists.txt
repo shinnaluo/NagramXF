@@ -199,6 +199,46 @@ set_property(TARGET sqlite PROPERTY INTERFACE_COMPILE_DEFINITIONS
 #voip removed: calls (tgcalls/webrtc) are not built in this lite build
 #include(${CMAKE_HOME_DIRECTORY}/voip/CMakeLists.txt)
 
+#rnnoise: kept because audio.c (voice message recording + noise suppression) links it.
+#Only the tgcalls/webrtc targets above are gone; this is a plain C library.
+add_library(rnnoise STATIC
+        voip/rnnoise/src/celt_lpc.c
+        voip/rnnoise/src/denoise.c
+        voip/rnnoise/src/kiss_fft.c
+        voip/rnnoise/src/pitch.c
+        voip/rnnoise/src/rnn_data.c
+        voip/rnnoise/src/rnn_reader.c
+        voip/rnnoise/src/rnn.c)
+target_compile_options(rnnoise PRIVATE
+        -Wall -finline-functions -fno-strict-aliasing -O3 -Wno-unknown-pragmas -funroll-loops -fno-math-errno)
+target_compile_definitions(rnnoise PRIVATE
+        HAVE_PTHREAD __STDC_LIMIT_MACROS BSD=1 USE_KISS_FFT NULL=0 SOCKLEN_T=socklen_t LOCALE_NOT_USED _LARGEFILE_SOURCE=1 _FILE_OFFSET_BITS=64 restrict= __EMX__ OPUS_BUILD USE_ALLOCA HAVE_LRINT HAVE_LRINTF
+        _celt_autocorr=rnnoise__celt_autocorr
+        celt_fir=rnnoise_celt_fir
+        celt_iir=rnnoise_celt_iir
+        _celt_lpc=rnnoise__celt_lpc
+        celt_pitch_xcorr=rnnoise_celt_pitch_xcorr
+        compute_band_corr=rnnoise_compute_band_corr
+        compute_band_energy=rnnoise_compute_band_energy
+        compute_dense=rnnoise_compute_dense
+        compute_gru=rnnoise_compute_gru
+        compute_rnn=rnnoise_compute_rnn
+        interp_band_gain=rnnoise_interp_band_gain
+        opus_fft_alloc=rnnoise_opus_fft_alloc
+        opus_fft_alloc_arch_c=rnnoise_opus_fft_alloc_arch_c
+        opus_fft_alloc_twiddles=rnnoise_opus_fft_alloc_twiddles
+        opus_fft_c=rnnoise_opus_fft_c
+        opus_fft_free=rnnoise_opus_fft_free
+        opus_fft_free_arch_c=rnnoise_opus_fft_free_arch_c
+        opus_fft_impl=rnnoise_opus_fft_impl
+        opus_ifft_c=rnnoise_opus_ifft_c
+        pitch_downsample=rnnoise_pitch_downsample
+        pitch_filter=rnnoise_pitch_filter
+        pitch_search=rnnoise_pitch_search
+        remove_doubling=rnnoise_remove_doubling)
+target_include_directories(rnnoise PUBLIC
+        voip/rnnoise/include)
+
 set(NATIVE_LIB "tmessages.49")
 
 #tmessages
@@ -291,6 +331,7 @@ target_link_options(${NATIVE_LIB} PRIVATE "-Wl,-z,common-page-size=16384")
 target_link_options(${NATIVE_LIB} PRIVATE ${TMESSAGES_LINKER_FLAGS})
 target_link_options(${NATIVE_LIB} PRIVATE "-Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map")
 target_link_libraries(${NATIVE_LIB}
+        rnnoise
         tgnet
         prisma
         tgrust
