@@ -9390,7 +9390,7 @@ public class GroupCallActivity extends BottomSheet implements NotificationCenter
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (VoIPService.CALLS_DISABLED) {
-            finishFragment();
+            dismiss();
             return;
         }
 
