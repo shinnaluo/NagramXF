@@ -64,7 +64,6 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
     private ListAdapter listAdapter;
 
     private int generalRow;
-    private int useSystemEmojiRow;
     private int general2Row;
 
     private int useCustomEmojiRow;
@@ -134,18 +133,10 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
                 EmojiHelper.getInstance().setEmojiPack(pack.getPackId());
                 cell.setChecked(true, true);
                 EmojiHelper.reloadEmoji();
-                listAdapter.notifyItemChanged(useSystemEmojiRow, PARTIAL);
-            } else {
+                } else {
                 cell.setProgress(true, true);
                 EmojiHelper.getInstance().downloadPack(pack, false, false);
             }
-            listAdapter.notifyEmojiSetsChanged();
-        } else if (position == useSystemEmojiRow) {
-            NekoConfig.useSystemEmoji.toggleConfigBool();
-            if (view instanceof TextCheckCell) {
-                ((TextCheckCell) view).setChecked(NekoConfig.useSystemEmoji.Bool());
-            }
-            EmojiHelper.reloadEmoji();
             listAdapter.notifyEmojiSetsChanged();
         } else if (position == customEmojiAddRow) {
             chatAttachAlert = new ChatAttachAlert(getParentActivity(), NekoEmojiSettingsActivity.this, false, false);
@@ -162,7 +153,6 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
                 listAdapter.notifyEmojiSetsChanged();
                 EmojiHelper.getInstance().setEmojiPack(cell.getPack().getPackId());
                 EmojiHelper.reloadEmoji();
-                listAdapter.notifyItemChanged(useSystemEmojiRow, PARTIAL);
             }
         }
     }
@@ -197,7 +187,6 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
         updatePacks();
 
         generalRow = addRow();
-        useSystemEmojiRow = addRow("useSystemEmoji");
         general2Row = addRow();
 
         useCustomEmojiRow = addRow();
@@ -285,7 +274,6 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
             }
         } else {
             listAdapter.notifyEmojiSetsChanged();
-            listAdapter.notifyItemChanged(useSystemEmojiRow, PARTIAL);
             cell.checkDownloaded(true);
         }
     }
@@ -417,17 +405,6 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
         @Override
         public void onBindViewHolder(@NonNull RecyclerView.ViewHolder holder, int position, boolean partial) {
             switch (holder.getItemViewType()) {
-                case TYPE_CHECK: {
-                    TextCheckCell textCheckCell = (TextCheckCell) holder.itemView;
-                    if (position == useSystemEmojiRow) {
-                        if (partial) {
-                            textCheckCell.setChecked(NekoConfig.useSystemEmoji.Bool());
-                        } else {
-                            textCheckCell.setTextAndCheck(getString(R.string.EmojiUseDefault), NekoConfig.useSystemEmoji.Bool(), false);
-                        }
-                    }
-                    break;
-                }
                 case TYPE_HEADER: {
                     HeaderCell headerViewHolder = (HeaderCell) holder.itemView;
                     if (position == emojiPackRow) {
@@ -490,8 +467,6 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
         public int getItemViewType(int position) {
             if (position == general2Row) {
                 return TYPE_SHADOW;
-            } else if (position == useSystemEmojiRow) {
-                return TYPE_CHECK;
             } else if (position == emojiPackRow || position == generalRow || position == useCustomEmojiRow) {
                 return TYPE_HEADER;
             } else if (position == emojiPack2Row || position == useSystemEmoji2Row) {
@@ -709,7 +684,6 @@ public class NekoEmojiSettingsActivity extends BaseNekoSettingsActivity implemen
             int pointer = 0;
 
             put(++pointer, generalRow, sparseIntArray);
-            put(++pointer, useSystemEmojiRow, sparseIntArray);
             put(++pointer, general2Row, sparseIntArray);
             put(++pointer, useCustomEmojiRow, sparseIntArray);
             put(++pointer, customEmojiAddRow, sparseIntArray);
