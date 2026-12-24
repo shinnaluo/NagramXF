@@ -62,7 +62,6 @@ import java.util.concurrent.CountDownLatch;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import xyz.nextalone.nagram.NaConfig;
-import com.google.firebase.crashlytics.FirebaseCrashlytics;
 import com.exteragram.messenger.ExteraConfig;
 import com.exteragram.messenger.plugins.PluginsConstants;
 import com.exteragram.messenger.plugins.PluginsController;
@@ -301,7 +300,6 @@ public class ApplicationLoader extends Application {
         installPluginCrashHandler();
         registerPluginLifecycleCallbacks();
         SharedPrefsHelper.init(applicationContext);
-        FirebaseCrashlytics.getInstance().setCrashlyticsCollectionEnabled(!NaConfig.INSTANCE.getDisableCrashlyticsCollection().Bool());
         PluginsController.prepareNativeRuntimeEarly();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             UserConfig.getInstance(a).loadConfig();

@@ -14,9 +14,6 @@ import androidx.annotation.Keep;
 import androidx.collection.LongSparseArray;
 
 import com.google.android.gms.common.ConnectionResult;
-import com.google.android.gms.common.GoogleApiAvailability;
-import com.google.firebase.FirebaseApp;
-import com.google.firebase.messaging.FirebaseMessaging;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -148,71 +145,24 @@ public class PushListenerController {
         }
     }
 
-    // Retires the tokens of the previous push mode, then runs requestToken on the UI thread. A switch between
-    // UnifiedPush modes drops the other subscription first, so its tokens are not kept as current.
+    // Retires the tokens of the previous push mode, then runs requestToken on the UI thread.
     public static void tearDownPreviousMode(Runnable requestToken) {
         // Called from initPushServices() after the accounts were loaded
         accountsLoaded = true;
-        IPushListenerServiceProvider provider = getProvider();
-        boolean unified = provider instanceof UnifiedPushListenerServiceProvider;
-        int ownedType = unified ? PUSH_TYPE_WEB : provider instanceof GooglePushListenerServiceProvider ? PUSH_TYPE_FIREBASE : -1;
         Utilities.stageQueue.postRunnable(() -> {
-            // UnifiedPush through ntfy registers a Simple Push token only
-            boolean retired = true;
-            if (SharedConfig.pushType != ownedType && !(unified && SharedConfig.pushType == PUSH_TYPE_SIMPLE)) {
-                retired = retireRegisteredToken();
-            }
-            if (!unified) {
-                retired &= retireSimplePush();
-                // Otherwise Telegram keeps the endpoint without a record to unregister it: retried on the next start
-                if (retired && commitTokens()) {
-                    Utilities.globalQueue.postRunnable(UnifiedPushListenerServiceProvider::unregister);
-                }
+            boolean retired = retireRegisteredToken();
+            retired &= retireSimplePush();
+            if (retired) {
+                commitTokens();
             }
             AndroidUtilities.runOnUIThread(PushListenerController::unregisterStaleTokens);
-            if (!unified) {
-                AndroidUtilities.runOnUIThread(requestToken);
-            }
-        });
-        if (unified) {
-            ((UnifiedPushListenerServiceProvider) provider).dropOtherDistributor(() -> AndroidUtilities.runOnUIThread(requestToken));
-        }
-    }
-
-    // Retires the UnifiedPush tokens before their subscription is dropped and runs onRetired on the global queue
-    // once they are cleared on disk, so a restart after the drop does not keep them as current. Not run if a
-    // token could not be retired: the subscription is kept then and the next start drops it again.
-    // Call on the queue that stores new Simple Push URLs, after the endpoints it already queued.
-    static void retireUnifiedPushTokens(Runnable onRetired) {
-        if (!retireSimplePush()) {
-            return;
-        }
-        Utilities.stageQueue.postRunnable(() -> {
-            if ((SharedConfig.pushType == PUSH_TYPE_WEB || SharedConfig.pushType == PUSH_TYPE_SIMPLE) && !retireRegisteredToken()) {
-                return;
-            }
-            if (commitTokens()) {
-                Utilities.globalQueue.postRunnable(onRetired);
-            }
+            AndroidUtilities.runOnUIThread(requestToken);
         });
     }
-
     // The tokens are cleared with apply(): writes them to disk
     private static boolean commitTokens() {
         return SharedConfig.getPreferences().edit().commit() && NaConfig.INSTANCE.getPreferences().edit().commit();
     }
-
-    // Retires the current UnifiedPush tokens after the distributor dropped the subscription. Call on the queue
-    // that stores new Simple Push URLs; the token is retired after the registrations already queued.
-    public static void retireCurrentUnifiedPush() {
-        retireSimplePush();
-        Utilities.stageQueue.postRunnable(() -> {
-            if (SharedConfig.pushType == PUSH_TYPE_WEB || SharedConfig.pushType == PUSH_TYPE_SIMPLE) {
-                retireRegisteredToken();
-            }
-        });
-    }
-
     // Returns false if the token is kept because its record could not be saved
     private static boolean retireRegisteredToken() {
         String token = SharedConfig.pushString;
@@ -2166,38 +2116,26 @@ public class PushListenerController {
         }
     }
 
+    // Push services (FCM / UnifiedPush) were removed from this build: only the in-app
+    // connection remains, so the stored mode is migrated once and a dummy provider is used.
+    private static boolean migratedToInAppPush;
+
     public static IPushListenerServiceProvider getProvider() {
-        if (instance != null)
-            return instance;
-        // A push callback may start the process before postInitApplication() loads the settings: read the saved mode
-        ConfigItem pushServiceType = NaConfig.INSTANCE.getPushServiceType();
-        int type;
-        try {
-            type = NaConfig.getPreferences().getInt(pushServiceType.getKey(), pushServiceType.Int());
-        } catch (ClassCastException e) {
-            // An imported value of another type: loading the settings replaces it with the default too
-            type = pushServiceType.Int();
-        }
-        switch (type) {
-            case 1:
-            case 3: {
-                instance = new GooglePushListenerServiceProvider();
-                break;
+        if (instance == null) {
+            if (!migratedToInAppPush) {
+                migratedToInAppPush = true;
+                try {
+                    NaConfig.INSTANCE.getPushServiceType().setConfigInt(0);
+                    NaConfig.INSTANCE.getPushServiceTypeInAppDialog().setConfigBool(true);
+                    SharedPreferences.Editor editor = MessagesController.getGlobalNotificationsSettings().edit();
+                    editor.putBoolean("pushService", true).apply();
+                    editor.putBoolean("pushConnection", true).apply();
+                } catch (Throwable e) {
+                    FileLog.e(e);
+                }
             }
-            case 2: {
-                instance = new UnifiedPushListenerServiceProvider(false);
-                break;
-            }
-            case 4: {
-                instance = new UnifiedPushListenerServiceProvider(true);
-                break;
-            }
-            default: {
-                instance = new DummyPushProvider();
-                break;
-            }
+            instance = new DummyPushProvider();
         }
         return instance;
     }
-
 }

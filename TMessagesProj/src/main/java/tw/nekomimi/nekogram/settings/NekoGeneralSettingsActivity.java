@@ -19,7 +19,6 @@ import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.NotificationsService;
 import org.telegram.messenger.R;
 import org.telegram.messenger.SharedConfig;
-import org.telegram.messenger.UnifiedPushService;
 import org.telegram.messenger.UserConfig;
 import org.telegram.ui.ActionBar.AlertDialog;
 import org.telegram.ui.Components.ItemOptions;
@@ -134,21 +133,10 @@ public class NekoGeneralSettingsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell hidePhoneRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.hidePhone));
     private final AbstractConfigCell replaceBlockedMyInfoRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getReplaceBlockedMyInfo(), getString(R.string.ReplaceBlockedMyInfoDescription)));
     private final AbstractConfigCell disableSystemAccountRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.disableSystemAccount));
-    private final AbstractConfigCell disableCrashlyticsCollectionRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getDisableCrashlyticsCollection()));
     private final AbstractConfigCell dividerPrivacy = cellGroup.appendCell(new ConfigCellDivider());
 
     // Notifications
     private final AbstractConfigCell headerNotifications = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.Notifications)));
-    private final AbstractConfigCell pushServiceTypeRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getPushServiceType(), new String[]{
-            getString(R.string.PushServiceTypeInApp),
-            getString(R.string.PushServiceTypeFCM),
-            getString(R.string.PushServiceTypeUnified),
-            getString(R.string.PushServiceTypeMicroG),
-            getString(R.string.PushServiceTypeUnifiedFcm),
-    }, null));
-    private final AbstractConfigCell pushServiceTypeUnifiedGatewayRow = cellGroup.appendCell(new ConfigCellTextInput(null, NaConfig.INSTANCE.getPushServiceTypeUnifiedGateway(), UnifiedPushService.UP_GATEWAY_DEFAULT, null, (input) -> input.isEmpty() ? (String) NaConfig.INSTANCE.getPushServiceTypeUnifiedGateway().defaultValue : input));
-    private final AbstractConfigCell pushServiceTypeUnifiedFcmVapidKeyRow = cellGroup.appendCell(new ConfigCellTextInput(null, NaConfig.INSTANCE.getPushServiceTypeUnifiedFcmVapidKey(), UnifiedPushService.UP_FCM_VAPID_DEFAULT, null, (input) -> input.isEmpty() ? (String) NaConfig.INSTANCE.getPushServiceTypeUnifiedFcmVapidKey().defaultValue : input));
-    private final AbstractConfigCell pushServiceTypeInAppDialogRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getPushServiceTypeInAppDialog()));
     private final AbstractConfigCell disableNotificationBubblesRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.disableNotificationBubbles));
     private final AbstractConfigCell dividerNotifications = cellGroup.appendCell(new ConfigCellDivider());
 
@@ -170,7 +158,6 @@ public class NekoGeneralSettingsActivity extends BaseNekoXSettingsActivity {
         }
 
         checkCustomDoHRows();
-        checkPushServiceTypeRows();
         addRowsToMap(cellGroup);
     }
 
@@ -198,23 +185,6 @@ public class NekoGeneralSettingsActivity extends BaseNekoXSettingsActivity {
 
             } else if (key.equals(NekoConfig.mapPreviewProvider.getKey())) {
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
-            } else if (key.equals(NaConfig.INSTANCE.getPushServiceType().getKey())) {
-                if ((int) newValue == 0) {
-                    AndroidUtil.setPushService(false);
-                    ApplicationLoader.startPushService();
-                } else {
-                    NaConfig.INSTANCE.getPushServiceTypeInAppDialog().setConfigBool(false);
-                    AndroidUtilities.runOnUIThread(() -> context.stopService(new Intent(context, NotificationsService.class)));
-                }
-                checkPushServiceTypeRows();
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
-            } else if (key.equals(NaConfig.INSTANCE.getPushServiceTypeInAppDialog().getKey())) {
-                ApplicationLoader.applicationContext.stopService(new Intent(ApplicationLoader.applicationContext, NotificationsService.class));
-                ApplicationLoader.startPushService();
-            } else if (key.equals(NaConfig.INSTANCE.getPushServiceTypeUnifiedGateway().getKey()) || key.equals(NaConfig.INSTANCE.getPushServiceTypeUnifiedFcmVapidKey().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
-            } else if (key.equals(NaConfig.INSTANCE.getDisableCrashlyticsCollection().getKey())) {
-                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
             } else if (key.equals(NekoConfig.usePersianCalendar.getKey())) {
                 tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
             } else if (key.equals(NekoConfig.dnsType.getKey())) {
@@ -228,47 +198,9 @@ public class NekoGeneralSettingsActivity extends BaseNekoXSettingsActivity {
         return superView;
     }
 
-    private void showUnifiedPushStatistics() {
-        if (getParentActivity() == null) {
-            return;
-        }
-
-        String txt;
-        long num = UnifiedPushService.getNumOfReceivedNotifications();
-        if (num == 0) {
-            txt = getString(R.string.UnifiedPushNeverReceivedNotifications);
-        } else {
-            txt = LocaleController.formatString(
-                    R.string.UnifiedPushLastReceivedNotification,
-                    (SystemClock.elapsedRealtime() - UnifiedPushService.getLastReceivedNotification()) / 1000,
-                    num
-            );
-        }
-        // The Web Push token also carries its auth secret
-        String endpoint = SharedConfig.pushString;
-        try {
-            endpoint = new JSONObject(endpoint).optString("endpoint", endpoint);
-        } catch (JSONException ignored) {
-        }
-        txt += "\n\n" + LocaleController.formatString(R.string.UnifiedPushCurrentEndpoint, endpoint);
-
-        showDialog(new AlertDialog.Builder(getParentActivity())
-                .setTitle(getString(R.string.PushServiceTypeUnified))
-                .setMessage(txt)
-                .setPositiveButton(getString(R.string.OK), null)
-                .create());
-    }
-
     @Override
     protected boolean onItemLongClick(View view, int position, float x, float y) {
         AbstractConfigCell a = cellGroup.rows.get(position);
-        if (a == pushServiceTypeUnifiedGatewayRow || a == pushServiceTypeUnifiedFcmVapidKeyRow) {
-            ItemOptions options = makeLongClickOptions(view);
-            options.add(R.drawable.msg_stats, getString(R.string.Statistics), this::showUnifiedPushStatistics);
-            addDefaultLongClickOptions(options, "general", position);
-            showLongClickOptions(view, options);
-            return true;
-        }
         return false;
     }
 
@@ -316,64 +248,6 @@ public class NekoGeneralSettingsActivity extends BaseNekoXSettingsActivity {
                 listAdapter.notifyItemRemoved(customDoHRowIndex);
             }
         }
-    }
-
-    private void checkPushServiceTypeRows() {
-        boolean useInApp = NaConfig.INSTANCE.getPushServiceType().Int() == 0;
-        boolean useUnifiedFcm = NaConfig.INSTANCE.getPushServiceType().Int() == 4;
-        boolean useUnified = NaConfig.INSTANCE.getPushServiceType().Int() == 2 || useUnifiedFcm;
-        if (listAdapter == null) {
-            if (!useInApp) {
-                cellGroup.rows.remove(pushServiceTypeInAppDialogRow);
-            }
-            if (!useUnified) {
-                cellGroup.rows.remove(pushServiceTypeUnifiedGatewayRow);
-            }
-            if (!useUnifiedFcm) {
-                cellGroup.rows.remove(pushServiceTypeUnifiedFcmVapidKeyRow);
-            }
-            return;
-        }
-        if (useInApp) {
-            final int index = cellGroup.rows.indexOf(pushServiceTypeRow);
-            if (!cellGroup.rows.contains(pushServiceTypeInAppDialogRow)) {
-                cellGroup.rows.add(index + 1, pushServiceTypeInAppDialogRow);
-                listAdapter.notifyItemInserted(index + 1);
-            }
-        } else {
-            int rowIndex = cellGroup.rows.indexOf(pushServiceTypeInAppDialogRow);
-            if (rowIndex != -1) {
-                cellGroup.rows.remove(pushServiceTypeInAppDialogRow);
-                listAdapter.notifyItemRemoved(rowIndex);
-            }
-        }
-        if (useUnified) {
-            final int index = cellGroup.rows.indexOf(pushServiceTypeRow);
-            if (!cellGroup.rows.contains(pushServiceTypeUnifiedGatewayRow)) {
-                cellGroup.rows.add(index + 1, pushServiceTypeUnifiedGatewayRow);
-                listAdapter.notifyItemInserted(index + 1);
-            }
-        } else {
-            int rowIndex = cellGroup.rows.indexOf(pushServiceTypeUnifiedGatewayRow);
-            if (rowIndex != -1) {
-                cellGroup.rows.remove(pushServiceTypeUnifiedGatewayRow);
-                listAdapter.notifyItemRemoved(rowIndex);
-            }
-        }
-        if (useUnifiedFcm) {
-            final int index = cellGroup.rows.indexOf(pushServiceTypeUnifiedGatewayRow);
-            if (!cellGroup.rows.contains(pushServiceTypeUnifiedFcmVapidKeyRow)) {
-                cellGroup.rows.add(index + 1, pushServiceTypeUnifiedFcmVapidKeyRow);
-                listAdapter.notifyItemInserted(index + 1);
-            }
-        } else {
-            int rowIndex = cellGroup.rows.indexOf(pushServiceTypeUnifiedFcmVapidKeyRow);
-            if (rowIndex != -1) {
-                cellGroup.rows.remove(pushServiceTypeUnifiedFcmVapidKeyRow);
-                listAdapter.notifyItemRemoved(rowIndex);
-            }
-        }
-        addRowsToMap(cellGroup);
     }
 
     private boolean shouldShowPersian() {

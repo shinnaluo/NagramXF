@@ -655,13 +655,13 @@ object NaConfig {
         addConfig(
             "PushServiceType",
             ConfigItem.configTypeInt,
-            1
+            0
         )
     val pushServiceTypeInAppDialog =
         addConfig(
             "PushServiceTypeInAppDialog",
             ConfigItem.configTypeBool,
-            false
+            true
         )
     val pushServiceTypeUnifiedGateway =
         addConfig(
@@ -1234,12 +1234,6 @@ object NaConfig {
             "ArticleTranslationProvider",
             ConfigItem.configTypeInt,
             1
-        )
-    val disableCrashlyticsCollection =
-        addConfig(
-            "DisableCrashlyticsCollection",
-            ConfigItem.configTypeBool,
-            false
         )
     val showStickersRowToplevel =
         addConfig(
