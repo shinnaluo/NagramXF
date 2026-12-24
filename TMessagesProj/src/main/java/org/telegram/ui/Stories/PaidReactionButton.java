@@ -62,13 +62,7 @@ public class PaidReactionButton extends View {
         private Runnable hideCounterRunnable;
 
         private final ArrayList<RLottieDrawable> effects = new ArrayList<>();
-        private final int[] effectAssets = new int[] {
-                R.raw.star_reaction_effect1,
-                R.raw.star_reaction_effect2,
-                R.raw.star_reaction_effect3,
-                R.raw.star_reaction_effect4,
-                R.raw.star_reaction_effect5
-        };
+        private final int[] effectAssets = new int[0];
 
         private final ArrayList<Chip> chips = new ArrayList<>();
 
@@ -195,6 +189,9 @@ public class PaidReactionButton extends View {
         }
 
         public void playEffect() {
+            if (effectAssets.length == 0) {
+                return;
+            }
             while (effects.size() > 4) {
                 RLottieDrawable drawable = effects.remove(0);
                 drawable.recycle(true);
@@ -254,7 +251,7 @@ public class PaidReactionButton extends View {
                 this.randomTranslation = Utilities.clamp01(Utilities.fastRandom.nextFloat());
                 this.randomRotation = Utilities.clamp01(Utilities.fastRandom.nextFloat());
 
-                if (withEffect) {
+                if (withEffect && effectAssets.length > 0) {
                     final int asset = effectAssets[Utilities.fastRandom.nextInt(effectAssets.length)];
                     effect = new RLottieDrawable(asset, dp(70), dp(70));
                     effect.setMasterParent(view);

@@ -423,15 +423,12 @@ public class StarReactionsOverlay extends View {
     }
 
     private final ArrayList<RLottieDrawable> effects = new ArrayList<>();
-    private final int[] effectAssets = new int[] {
-        R.raw.star_reaction_effect1,
-        R.raw.star_reaction_effect2,
-        R.raw.star_reaction_effect3,
-        R.raw.star_reaction_effect4,
-        R.raw.star_reaction_effect5
-    };
+    private final int[] effectAssets = new int[0];
 
     public void playEffect() {
+        if (effectAssets.length == 0) {
+            return;
+        }
         while (effects.size() > 4) {
             RLottieDrawable drawable = effects.remove(0);
             drawable.recycle(true);
