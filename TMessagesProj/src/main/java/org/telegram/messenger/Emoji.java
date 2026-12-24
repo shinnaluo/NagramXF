@@ -149,7 +149,7 @@ public class Emoji {
             loadingEmoji[page][page2] = true;
             Utilities.globalQueue.postRunnable(() -> {
                 Bitmap bitmap = null;
-                if (NekoConfig.useSystemEmoji.Bool() || isSelectedEmojiPack) {
+                {
                     int emojiSize = 66;
                     bitmap = Bitmap.createBitmap(emojiSize, emojiSize, Bitmap.Config.ARGB_8888);
                     Canvas canvas = new Canvas(bitmap);
@@ -157,17 +157,10 @@ public class Emoji {
                             canvas,
                             0,
                             0,
-                            EmojiHelper.getInstance().getCurrentTypeface(),
+                            EmojiHelper.getSystemEmojiTypeface(),
                             fixEmoji(EmojiData.data[page][page2]),
                             emojiSize
                     );
-                } else {
-                try {
-                    final EmojiPack emojiPack = EmojiPack.getInstance();
-                    bitmap = emojiPack.getEmoji(page, page2);
-                } catch (Exception e) {
-                    FileLog.e(e);
-                }
                 }
                 if (bitmap != null) {
                     emojiBmp[page][page2] = bitmap;
