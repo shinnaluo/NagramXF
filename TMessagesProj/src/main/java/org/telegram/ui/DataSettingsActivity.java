@@ -102,7 +102,6 @@ public class DataSettingsActivity extends BaseFragment {
     private int useLessDataForCallsRow;
     private int callsSection2Row;
     @Keep
-    @Keep
     private int clearDraftsRow;
     private int clearDraftsSectionRow;
     private int saveToGallerySectionRow;
