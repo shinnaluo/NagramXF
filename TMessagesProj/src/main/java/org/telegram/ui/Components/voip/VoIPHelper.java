@@ -173,6 +173,16 @@ public class VoIPHelper {
 	}
 
 	private static void initiateCall(TLRPC.User user, TLRPC.Chat chat, String hash, boolean videoCall, boolean canVideoCall, boolean createCall, Boolean checkJoiner, final Activity activity, BaseFragment fragment, AccountInstance accountInstance) {
+		if (!BuildVars.VOIP_ENABLED) {
+			if (activity != null) {
+				try {
+					Toast.makeText(activity, LocaleController.getString(R.string.LiteVoipRemoved), Toast.LENGTH_SHORT).show();
+				} catch (Exception e) {
+					FileLog.e(e);
+				}
+			}
+			return;
+		}
 		if (activity == null || user == null && chat == null) {
 			return;
 		}

@@ -35,7 +35,6 @@ import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
-import android.graphics.PorterDuffColorFilter;
 import android.graphics.PorterDuffXfermode;
 import android.graphics.Rect;
 import android.graphics.RectF;
@@ -72,7 +71,6 @@ import android.webkit.MimeTypeMap;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.annotation.NonNull;
@@ -141,8 +139,6 @@ import org.telegram.ui.Business.QuickRepliesController;
 import org.telegram.ui.ChatActivity;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Components.blur3.BlurredBackgroundDrawableViewFactory;
-import org.telegram.ui.Components.blur3.BlurredBackgroundWithFadeDrawable;
-import org.telegram.ui.Components.blur3.DownscaleScrollableNoiseSuppressor;
 import org.telegram.ui.Components.blur3.capture.IBlur3Capture;
 import org.telegram.ui.Components.blur3.drawable.BlurredBackgroundDrawable;
 import org.telegram.ui.Components.blur3.drawable.color.BlurredBackgroundProvider;
@@ -158,7 +154,6 @@ import org.telegram.utils.glass.source.GlassSourceColor;
 import org.telegram.utils.glass.source.GlassSourceCrossfade;
 import org.telegram.utils.glass.source.GlassSourceRenderNode;
 import org.telegram.ui.Components.blur3.utils.Blur3Utils;
-import org.telegram.ui.Components.chat.layouts.ChatActivityFadeView;
 import org.telegram.ui.Components.glass.GlassTabView;
 import org.telegram.ui.DialogsActivity;
 import org.telegram.ui.GradientClip;
@@ -199,7 +194,6 @@ import tw.nekomimi.nekogram.llm.LlmConfig;
 import tw.nekomimi.nekogram.translate.Translator;
 import tw.nekomimi.nekogram.translate.TranslatorKt;
 import tw.nekomimi.nekogram.utils.AlertUtil;
-import tw.nekomimi.nekogram.utils.AndroidUtil;
 import com.radolyn.ayugram.controllers.AyuGhostController;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -8464,7 +8458,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         private List<TLRPC.TL_attachMenuBot> attachMenuBots = new ArrayList<>();
 
         private int documentButton;
-        private int moneyButton;
         private int musicButton;
         private int pollButton;
         private int todoButton;
@@ -8498,7 +8491,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                 return user != null ? org.telegram.messenger.ContactsController.formatName(user.first_name, user.last_name) : "";
             }
             if (position == galleryButton) return getString(R.string.ChatGallery);
-            if (position == moneyButton) return getString(R.string.WalletAttachMoney);
             if (position == documentButton) return getString(R.string.ChatDocument);
             if (position == locationButton) return getString(R.string.ChatLocation);
             if (position == musicButton) return getString(R.string.AttachMusic);
@@ -8683,7 +8675,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             galleryButton = -1;
             cameraButton = -1;
             documentButton = -1;
-            moneyButton = -1;
             musicButton = -1;
             pollButton = -1;
             todoButton = -1;
@@ -8696,7 +8687,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             emojiButton = -1;
             attachBotsStartRow = -1;
             attachBotsEndRow = -1;
-            moneyButton = -1;
 
             if (isPollAttach) {
                 galleryButton = buttonsCount++;

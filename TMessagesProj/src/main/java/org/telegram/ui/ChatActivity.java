@@ -51379,7 +51379,7 @@ public class ChatActivity extends BaseFragment implements
                 options.addText(getString(R.string.NumberNotOnTelegram), 13);
             } else {
                 options.add(R.drawable.msg_discussion, getString(R.string.SendMessage), () -> presentFragment(ChatActivity.of(user.id)));
-                if (!UserObject.isUserSelf(user)) {
+                if (!UserObject.isUserSelf(user) && BuildVars.VOIP_ENABLED) {
                     options.add(R.drawable.msg_calls, getString(R.string.VoiceCallViaTelegram), () -> {
                         VoIPHelper.startCall(user, false, userInfo != null && userInfo.video_calls_available, getParentActivity(), userInfo, getAccountInstance());
                     });
