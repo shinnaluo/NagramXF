@@ -1412,7 +1412,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
     private ChatAttachAlertEmojiLayout emojiLayout;
     private ChatAttachAlertEmojiLayout stickersLayout;
     private ChatAttachAlertRichLayout richLayout;
-    private ChatAttachAlertGramLayout gramLayout;
     private boolean gramSendDismissalInProgress;
     private float gramSendExitTranslationY;
     // one slot per layout: they all get the lifecycle calls (pause, colors, dismiss, destroy)
@@ -1492,10 +1491,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         buttonsRecyclerViewWrapper.setAlpha(value);
                     }
                 }
-            }
-            if (gramLayout != null && currentAttachLayout == gramLayout) {
-                // the inline Money menu crossfades with the header, alpha updates alone don't redraw it
-                gramLayout.invalidate();
             }
         }
 
@@ -4648,8 +4643,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
             newId = LAYOUT_TYPE_STICKERS;
         } else if (layout == richLayout) {
             newId = LAYOUT_TYPE_RICH;
-        } else if (layout == gramLayout) {
-            newId = LAYOUT_TYPE_MONEY;
         }
         showLayout(layout, newId);
     }
@@ -8826,18 +8819,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
 
     @Override
     protected boolean onCustomCloseAnimation() {
-        if (gramLayout != null && currentAttachLayout == gramLayout) {
-            AnimatorSet animation = gramLayout.createSendTransition(() -> {
-                currentSheetAnimation = null;
-                currentSheetAnimationType = 0;
-                dismissInternal();
-            });
-            if (animation != null) {
-                currentSheetAnimation = animation;
-                currentSheetAnimationType = 2;
-                return true;
-            }
-        }
         return super.onCustomCloseAnimation();
     }
 
@@ -8853,7 +8834,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         float keyboardTranslation = containerView.getTranslationY() - gramSendExitTranslationY;
         gramSendExitTranslationY = containerView.getHeight() * progress;
         containerView.setTranslationY(keyboardTranslation);
-        if (gramLayout != null) gramLayout.setSendTransitionProgress(progress);
         backDrawable.setAlpha(dimBehind ? Math.round(dimBehindAlpha * (1f - progress)) : 0);
         getContainer().invalidate();
     }
@@ -8912,7 +8892,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         todoLayout = null;
         locationLayout = null;
         documentLayout = null;
-        gramLayout = null;
         stickersLayout = null;
         emojiLayout = null;
         richLayout = null;
@@ -9078,7 +9057,7 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
         if (currentAttachLayout.onDismiss() || isDismissed()) {
             return;
         }
-        gramSendDismissalInProgress = currentAttachLayout == gramLayout && gramLayout != null && gramLayout.hasQueuedSend();
+        gramSendDismissalInProgress = false;
         if (!gramSendDismissalInProgress && commentTextView != null) {
             hideSoftInput(commentTextView.getEditText());
         }
