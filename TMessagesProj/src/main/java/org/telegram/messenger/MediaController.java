@@ -84,8 +84,6 @@ import androidx.media3.extractor.jpeg.MotionPhotoDescription;
 import androidx.media3.extractor.jpeg.XmpMotionPhotoDescriptionParser;
 
 import org.telegram.ui.AspectRatioFrameLayout;
-import com.google.android.gms.cast.MediaMetadata;
-import com.google.android.gms.common.images.WebImage;
 import com.radolyn.ayugram.AyuConstants;
 
 import org.telegram.messenger.audioinfo.AudioInfo;

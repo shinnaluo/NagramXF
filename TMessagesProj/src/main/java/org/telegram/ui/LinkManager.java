@@ -1045,17 +1045,6 @@ public class LinkManager {
                 return true;
             }
 
-            if (!TextUtils.isEmpty(third) && "proxy".equalsIgnoreCase(second)) {
-                presentFragment(new ProxyListActivity());
-
-                if ("use-proxy".equalsIgnoreCase(third))
-                    scrollTo("useProxyRow");
-                if ("add-proxy".equalsIgnoreCase(third))
-                    scrollTo("proxyAddRow");
-
-                return true;
-            }
-
             if ("pause-music".equalsIgnoreCase(second)) {
                 presentFragment(new ThemeActivity(ThemeActivity.THEME_TYPE_BASIC));
                 scrollTo("pauseOnMediaRow");

@@ -10,7 +10,6 @@ import com.exteragram.messenger.pillstack.ui.pills.crypto.TonPill;
 import com.exteragram.messenger.pillstack.ui.pills.crypto.UsdPill;
 import com.exteragram.messenger.pillstack.ui.pills.system.CachePill;
 import com.exteragram.messenger.pillstack.ui.pills.system.LastSeenPill;
-import com.exteragram.messenger.pillstack.ui.pills.system.ProxyPill;
 import com.exteragram.messenger.pillstack.ui.pills.weather.WeatherPill;
 
 import org.telegram.messenger.AndroidUtilities;
@@ -130,13 +129,6 @@ public class PillRegistry {
             R.drawable.msg_filled_storageusage,
             0xFF4CAFEF, 0xFF333E68,
             CachePill::new
-        ));
-        register(new PillInfo(
-            PillStackConfig.PillType.PROXY.id,
-            LocaleController.getString(R.string.Proxy),
-            R.drawable.msg_proxy,
-            0xFF55C4D7, 0xFF27475C,
-            ProxyPill::new
         ));
         register(new PillInfo(
             PillStackConfig.PillType.LAST_SEEN.id,

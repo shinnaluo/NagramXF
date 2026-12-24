@@ -257,7 +257,6 @@ import org.telegram.ui.Components.PacmanAnimation;
 import org.telegram.ui.Components.Premium.LimitReachedBottomSheet;
 import org.telegram.ui.Components.Premium.PremiumFeatureBottomSheet;
 import org.telegram.ui.Gifts.GiftRecipientSheet;
-import org.telegram.ui.Components.ProxyDrawable;
 import org.telegram.ui.Components.PullForegroundDrawable;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.Reactions.ReactionsLayoutInBubble;
@@ -543,8 +542,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private ActionBarMenuItem speedItem;
     public static boolean switchingTheme;
     private ActionBarMenuItem doneItem;
-    private ProxyDrawable proxyDrawable;
-    private ActionBarMenuSubItem proxyMenuSubItem;
     private HintView2 storyHint;
     private HintView2 storyPremiumHint;
     private boolean canShowStoryHint;
@@ -3409,11 +3406,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             });
             doneItem.setAlpha(0.0f);
             doneItem.setVisibility(View.GONE);
-            proxyDrawable = new ProxyDrawable(context);
-            proxyMenuSubItem = new ActionBarMenuSubItem(context, false, true, resourceProvider);
-            proxyMenuSubItem.setItemHeight(56);
-            proxyMenuSubItem.setTextAndIcon(getString(R.string.MenuProxyTitle), 0, proxyDrawable);
-            proxyMenuSubItem.setContentDescription(getString(R.string.ProxySettings));
 
             passcodeItem = menu.addItem(1, R.drawable.outline_header_lock_24);
             passcodeItem.setContentDescription(getString(R.string.AccDescrPasscodeLock));
@@ -10851,7 +10843,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void updateProxyButton(boolean animated, boolean force) {
-        if (proxyDrawable == null || doneItem != null && doneItem.getVisibility() == View.VISIBLE) {
+        if (doneItem != null && doneItem.getVisibility() == View.VISIBLE) {
             return;
         }
         boolean showDownloads = false;
@@ -10871,15 +10863,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
         checkUi_itemDownloadsVisibility();
 
-        final SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        boolean proxyEnabled = preferences.getBoolean("proxy_enabled", false);
-        final boolean connected = currentConnectionState == ConnectionsManager.ConnectionStateConnected || currentConnectionState == ConnectionsManager.ConnectionStateUpdating;
-        if (proxyEnabled) {
-            proxyMenuSubItem.setSubtext(getString(connected ? R.string.MenuProxyConnected : R.string.MenuProxyConnecting));
-        } else {
-            proxyMenuSubItem.setSubtext(null);
-        }
-        proxyDrawable.setConnected(proxyEnabled, connected, animated);
     }
 
     private AnimatorSet doneItemAnimator;
@@ -14421,26 +14404,6 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 }
             }
         }
-        if (proxyMenuSubItem != null) {
-            ThemeBind.textColor(proxyMenuSubItem.subtextView, Theme.key_groupcreate_sectionText, getResourceProvider());
-            proxyMenuSubItem.setOnClickListener(v -> {
-                io.dismiss();
-                presentFragment(new ProxyListActivity());
-            });
-
-            final SharedPreferences preferences = ApplicationLoader.applicationContext
-                    .getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-
-            final String proxyAddress = preferences.getString("proxy_ip", "");
-            final boolean proxyEnabled = preferences.getBoolean("proxy_enabled", false);
-            final boolean proxyVisible = !SharedConfig.proxyList.isEmpty();
-
-            if (proxyVisible) {
-                io.addGap();
-                io.add(proxyMenuSubItem);
-            }
-        }
-
         io.show();
         io.setTranslationY(-dp(64));
     }

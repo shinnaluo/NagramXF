@@ -1535,10 +1535,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             }
             if (view instanceof DrawerActionCheckCell) {
                 int id = drawerLayoutAdapter.getId(position);
-                if (id == 13) {
-                    presentFragment(new ProxyListActivity());
-                    drawerLayoutContainer.closeDrawer(false);
-                }
                 return;
             }
 
@@ -9439,10 +9435,6 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
                         lastFragment = mainFragmentsStack.get(mainFragmentsStack.size() - 1);
                     }
                 }
-                if (lastFragment instanceof ProxyListActivity || lastFragment instanceof ProxySettingsActivity) {
-                    return;
-                }
-                presentFragment(new ProxyListActivity());
             };
         }
         actionBarLayout.setTitleOverlayText(title, titleId, action);
