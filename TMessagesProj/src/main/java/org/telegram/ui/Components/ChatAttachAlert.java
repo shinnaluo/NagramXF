@@ -2739,22 +2739,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         showLayout(photoLayout);
                     }
                     openCameraLayout();
-                } else if (num == LAYOUT_TYPE_MONEY) {
-                    if (gramLayout == null && baseFragment instanceof ChatActivity) {
-                        final TLRPC.User recipient = ((ChatActivity) baseFragment).getCurrentUser();
-                        if (isMoneyTabRecipient(recipient)) {
-                            layouts[11] = gramLayout = new ChatAttachAlertGramLayout(
-                                    this,
-                                    getContext(),
-                                    currentAccount,
-                                    recipient,
-                                    resourcesProvider
-                            );
-                        }
-                    }
-                    if (gramLayout != null) {
-                        showLayout(gramLayout);
-                    }
                 } else if (num == 3) {
                     if (!musicEnabled && checkCanRemoveRestrictionsByBoosts()) {
                         return;
@@ -8610,9 +8594,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                         attachButton.setTextAndIcon(1390, LocaleController.getString(R.string.VoipCamera), R.drawable.msg_camera);
                         attachButton.setTag(1390);
                         err = !checkPhotoAndCameraPermission(mContext);
-                    } else if (position == moneyButton) {
-                        attachButton.setTextAndIcon(LAYOUT_TYPE_MONEY, getString(R.string.WalletAttachMoney), GlassTabView.TabAnimation.GRAM);
-                        attachButton.setTag(LAYOUT_TYPE_MONEY);
                     } else if (position == documentButton) {
                         attachButton.setTextAndIcon(4, getString(R.string.ChatDocument), GlassTabView.TabAnimation.FILES);
                         attachButton.setTag(4);
@@ -8784,9 +8765,6 @@ public class ChatAttachAlert extends AttachSheetDialog implements NotificationCe
                     cameraButton = buttonsCount++;
                 }
                 documentButton = buttonsCount++;
-                if (MessagesController.getInstance(currentAccount).config.walletAvailable.get() && ((ChatActivity) baseFragment).getChatMode() == ChatActivity.MODE_DEFAULT && isMoneyTabRecipient(user)) {
-                    moneyButton = buttonsCount++;
-                }
 
                 if (plainTextEnabled) {
                     locationButton = buttonsCount++;
