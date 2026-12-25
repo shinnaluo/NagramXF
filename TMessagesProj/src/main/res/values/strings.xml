@@ -89,6 +89,7 @@
     <string name="PaymentSuccessfullyPaidMeSubscription">%1$s have transferred %2$s for %3$s subscription until %4$s</string>
     <string name="PaymentSuccessfullyPaidMeNoItemSubscription">%1$s have transferred %2$s for subscription until %3$s</string>
     <string name="PaymentCheckout">Checkout</string>
+    <string name="LitePaymentsRemoved">Payments are not available in this lite build</string>
     <string name="PaymentShippingMethod">Shipping methods</string>
     <string name="PaymentNoShippingMethod">Sorry, it is not possible to deliver to your address.</string>
     <string name="PaymentShippingInfo">Shipping Information</string>
