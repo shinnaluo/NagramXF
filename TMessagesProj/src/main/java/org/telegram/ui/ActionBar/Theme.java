@@ -5540,8 +5540,9 @@ public class Theme {
         // lite: dark only - a light theme must never be applied, whatever asks for it
         if (!themeInfo.isDark()) {
             ThemeInfo liteNight = themesDict.get("Night");
-            if (liteNight != null) {
-                themeInfo = liteNight;
+            if (liteNight != null && liteNight != themeInfo) {
+                applyTheme(liteNight, save, removeWallpaperOverride, nightTheme);
+                return;
             }
         }
         applyThemeGeneration++;
@@ -5675,8 +5676,9 @@ public class Theme {
         // lite: dark only - a light theme must never be applied, whatever asks for it
         if (!themeInfo.isDark()) {
             ThemeInfo liteNight = themesDict.get("Night");
-            if (liteNight != null) {
-                themeInfo = liteNight;
+            if (liteNight != null && liteNight != themeInfo) {
+                applyThemeInBackground(liteNight, save, removeWallpaperOverride, nightTheme, onDone);
+                return;
             }
         }
         ThemeEditorView editorView = ThemeEditorView.getInstance();
