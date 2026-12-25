@@ -544,10 +544,16 @@ public class SearchDownloadsContainer extends FrameLayout implements Notificatio
             if (type == 0) {
                 GraySectionCell graySectionCell = (GraySectionCell) holder.itemView;
                 if (position == downloadingFilesHeader) {
-                    String header = LocaleController.getString(R.string.Downloading);
-                    if (graySectionCell.getText().equals(header)) {
-                        graySectionCell.setRightText(hasCurrentDownload ? LocaleController.getString(R.string.PauseAll) : LocaleController.getString(R.string.ResumeAll), hasCurrentDownload);
-                    } else {
+                    final int tasksCount = currentLoadingFiles.size();
+                    long tasksTotalSize = 0;
+                    for (int i = 0; i < tasksCount; i++) {
+                        final MessageObject loadingObject = currentLoadingFiles.get(i);
+                        if (loadingObject != null) {
+                            tasksTotalSize += loadingObject.getSize();
+                        }
+                    }
+                    String header = LocaleController.getString(R.string.Downloading) + " · " + tasksCount + " 项 · " + AndroidUtilities.formatFileSize(tasksTotalSize);
+                    {
                         graySectionCell.setText(header, hasCurrentDownload ? LocaleController.getString(R.string.PauseAll) : LocaleController.getString(R.string.ResumeAll), new OnClickListener() {
                             @Override
                             public void onClick(View view) {
