@@ -2121,7 +2121,7 @@ public void updateDrawState(@NonNull android.text.TextPaint ds) {
                         selectedParticipant = null;
                         return;
                     }
-                    MediaController.saveFile(path, getParentActivity(), selectedObject.type == MessageObject.TYPE_VIDEO ? 1 : 0, MediaController.getDocumentSaveName(selectedObject), null);
+                    MediaController.saveFile(path, getParentActivity(), selectedObject.type == MessageObject.TYPE_VIDEO ? 1 : 0, MediaController.getDownloadSaveName(selectedObject), null);
                 }
                 break;
             }

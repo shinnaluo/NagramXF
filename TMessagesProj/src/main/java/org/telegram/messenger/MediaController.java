@@ -5596,7 +5596,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                                 document = message.qualityToSave;
                                 path = null;
                             }
-                            String name = FileLoader.getDocumentFileName(document);
+                            String name = getStorageSaveName(message);
                             if (TextUtils.isEmpty(name) || isCacheLikeName(name)) {
                                 name = generateFileLikeName(FileLoader.getExtensionByMimeType(document.mime_type));
                             }
@@ -5974,15 +5974,49 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         return trimmed.matches("^\\d+_\\d+.*") || trimmed.matches("^[0-9a-f]{32}\\..{1,8}$");
     }
 
-    /**
-     * Readable download name: the original file name when the message carries one, otherwise
-     * "<chat name>_<yyyyMMdd_HHmmss>.<ext>" so downloads never show the internal cache hash.
-     */
-    public static String getDownloadSaveName(MessageObject messageObject) {
-        final String docName = getDocumentSaveName(messageObject);
-        if (!TextUtils.isEmpty(docName) && !isCacheLikeName(docName)) {
-            return docName;
+    /** First readable line of the post text/caption, safe for a file name, or null. */
+    public static String getMessageBaseName(MessageObject messageObject) {
+        if (messageObject == null) {
+            return null;
         }
+        CharSequence text = null;
+        try {
+            text = messageObject.caption != null ? messageObject.caption : messageObject.messageText;
+        } catch (Exception ignore) {
+        }
+        if (text == null) {
+            return null;
+        }
+        String value = text.toString().replace('\r', '\n');
+        int nl = value.indexOf('\n');
+        if (nl > 0) {
+            value = value.substring(0, nl);
+        }
+        final StringBuilder builder = new StringBuilder(value.length());
+        for (int a = 0; a < value.length(); a++) {
+            final char c = value.charAt(a);
+            if (c < ' ' || c == '/' || c == '\\' || c == ':' || c == '*' || c == '?' || c == '"' || c == '<' || c == '>' || c == '|' || c == '\u00a0') {
+                if (builder.length() == 0 || builder.charAt(builder.length() - 1) != ' ') {
+                    builder.append(' ');
+                }
+            } else {
+                builder.append(c);
+            }
+        }
+        String name = builder.toString().trim();
+        while (name.length() > 0 && (name.charAt(0) == '.' || name.charAt(0) == ' ')) {
+            name = name.substring(1).trim();
+        }
+        if (name.length() > 60) {
+            name = name.substring(0, 60).trim();
+        }
+        if (name.length() == 0 || isCacheLikeName(name)) {
+            return null;
+        }
+        return name;
+    }
+
+    private static String extensionForSave(MessageObject messageObject, boolean videoFallback) {
         String extension = null;
         final TLRPC.Document document = messageObject == null
                 ? null
@@ -6005,16 +6039,58 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         if (!extension.startsWith(".")) {
             extension = "." + extension;
         }
-        String chatName = messageObject == null ? null : ChatsHelper.getChatFolderName(messageObject);
-        if (chatName == null) {
-            chatName = "";
+        return extension;
+    }
+
+    /**
+     * Name used for a file that the downloader stores on user visible storage: the post text when the
+     * message has one, otherwise the chat name, so the folder never shows the internal cache id.
+     */
+    public static String getStorageSaveName(MessageObject messageObject) {
+        if (messageObject == null) {
+            return "";
         }
-        chatName = chatName.trim();
-        if (chatName.length() > 40) {
-            chatName = chatName.substring(0, 40);
+        final String docName = getDocumentSaveName(messageObject);
+        if (!TextUtils.isEmpty(docName) && !isCacheLikeName(docName)) {
+            return docName;
+        }
+        String base = getMessageBaseName(messageObject);
+        if (TextUtils.isEmpty(base)) {
+            String chatName = ChatsHelper.getChatFolderName(messageObject);
+            base = chatName == null ? "" : chatName.trim();
+            if (base.length() > 60) {
+                base = base.substring(0, 60).trim();
+            }
+        }
+        if (TextUtils.isEmpty(base)) {
+            return "";
+        }
+        return base + extensionForSave(messageObject, true);
+    }
+
+    /**
+     * Readable download name: the original file name when the message carries one, otherwise
+     * "<post text or chat name>_<yyyyMMdd_HHmmss>.<ext>" so downloads never show the internal cache hash.
+     */
+    public static String getDownloadSaveName(MessageObject messageObject) {
+        final String docName = getDocumentSaveName(messageObject);
+        if (!TextUtils.isEmpty(docName) && !isCacheLikeName(docName)) {
+            return docName;
+        }
+        final String extension = extensionForSave(messageObject, true);
+        String base = getMessageBaseName(messageObject);
+        if (TextUtils.isEmpty(base)) {
+            String chatName = messageObject == null ? null : ChatsHelper.getChatFolderName(messageObject);
+            if (chatName == null) {
+                chatName = "";
+            }
+            base = chatName.trim();
+            if (base.length() > 40) {
+                base = base.substring(0, 40).trim();
+            }
         }
         final String timeStamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new java.util.Date());
-        return (chatName.length() == 0 ? "" : chatName + "_") + timeStamp + extension;
+        return (base.length() == 0 ? "" : base + "_") + timeStamp + extension;
     }
 
     public static String getDocumentSaveName(MessageObject messageObject) {

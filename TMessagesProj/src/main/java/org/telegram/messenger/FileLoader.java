@@ -949,7 +949,36 @@ public class FileLoader extends BaseController {
                     storeDir = getDirectory(type);
                     boolean saveCustomPath = false;
 
-                    if (isStory) {
+                    String readableName = null;
+                    File readableDir = null;
+                    if (!isStory && parentObject instanceof MessageObject) {
+                        final MessageObject parentMessage = (MessageObject) parentObject;
+                        final boolean fileLike = !parentMessage.isPhoto() && (parentMessage.isVideo() || parentMessage.isDocument() || parentMessage.isGif())
+                                && !parentMessage.isAnyKindOfSticker() && !parentMessage.isVoice() && !parentMessage.isRoundVideo() && !parentMessage.isMusic();
+                        if (fileLike) {
+                            final String candidateName = MediaController.getStorageSaveName(parentMessage);
+                            if (!TextUtils.isEmpty(candidateName) && !MediaController.isCacheLikeName(candidateName)) {
+                                readableName = candidateName;
+                                readableDir = getDirectory(MEDIA_DIR_FILES);
+                            }
+                        }
+                    }
+                    if (readableDir != null) {
+                        File candidate = new File(readableDir, readableName);
+                        if (candidate.exists()) {
+                            final String known = getFileDatabase().getPath(documentId, dcId, type, true);
+                            if (known == null || !known.equals(candidate.getAbsolutePath())) {
+                                final int dot = readableName.lastIndexOf('.');
+                                final String suffix = "_" + (documentId == 0 ? System.currentTimeMillis() : (documentId % 100000));
+                                readableName = dot > 0
+                                        ? readableName.substring(0, dot) + suffix + readableName.substring(dot)
+                                        : readableName + suffix;
+                            }
+                        }
+                        storeFileName = readableName;
+                        storeDir = readableDir;
+                        saveCustomPath = true;
+                    } else if (isStory) {
                         File newDir = getDirectory(MEDIA_DIR_STORIES);
                         if (newDir != null) {
                             storeDir = newDir;

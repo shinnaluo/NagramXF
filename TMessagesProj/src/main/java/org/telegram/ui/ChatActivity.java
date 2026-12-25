@@ -37544,7 +37544,7 @@ public class ChatActivity extends BaseFragment implements
                 return;
             }
         }
-        MediaController.saveFile(path, getParentActivity(), messageObject.isVideo() ? 1 : 0, MediaController.getDocumentSaveName(messageObject), null);
+        MediaController.saveFile(path, getParentActivity(), messageObject.isVideo() ? 1 : 0, MediaController.getDownloadSaveName(messageObject), null);
     }
 
     private File getFileForExternalOpen(MessageObject message) {

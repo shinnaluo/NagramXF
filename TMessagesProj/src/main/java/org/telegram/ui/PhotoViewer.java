@@ -5111,7 +5111,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                 showDownloadAlert();
                             }
                         } else if (f != null && f.exists()) {
-                            MediaController.saveFile(f.toString(), parentActivity, isVideo ? 1 : 0, MediaController.getDocumentSaveName(currentMessageObject), null, uri -> BulletinFactory.createSaveToGalleryBulletin(containerView, isVideo, 0xf9222222, 0xffffffff).show());
+                            MediaController.saveFile(f.toString(), parentActivity, isVideo ? 1 : 0, MediaController.getDownloadSaveName(currentMessageObject), null, uri -> BulletinFactory.createSaveToGalleryBulletin(containerView, isVideo, 0xf9222222, 0xffffffff).show());
                         } else {
                             showDownloadAlert();
                         }
@@ -5169,7 +5169,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                             showDownloadAlert();
                                         }
                                     } else if (f != null && f.exists()) {
-                                        MediaController.saveFile(f.toString(), parentActivity, isThisVideo ? 1 : 0, MediaController.getDocumentSaveName(currentMessageObject), null, uri -> BulletinFactory.createSaveToGalleryBulletin(containerView, isThisVideo, 0xf9222222, 0xffffffff).show());
+                                        MediaController.saveFile(f.toString(), parentActivity, isThisVideo ? 1 : 0, MediaController.getDownloadSaveName(currentMessageObject), null, uri -> BulletinFactory.createSaveToGalleryBulletin(containerView, isThisVideo, 0xf9222222, 0xffffffff).show());
                                     } else {
                                         showDownloadAlert();
                                     }
@@ -5219,7 +5219,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                                             }
                                         } else if (!isThisLivePhoto && f != null && f.exists()) {
                                             count[0]++;
-                                            MediaController.saveFile(f.toString(), parentActivity, isThisVideo ? 1 : 0, MediaController.getDocumentSaveName(msg), null, uri -> AndroidUtilities.runOnUIThread(bulletin));
+                                            MediaController.saveFile(f.toString(), parentActivity, isThisVideo ? 1 : 0, MediaController.getDownloadSaveName(msg), null, uri -> AndroidUtilities.runOnUIThread(bulletin));
                                         }
                                     }
                                 })
@@ -8233,7 +8233,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             f = FileLoader.getInstance(currentAccount).getPathToAttach(document, null, true, true);
         }
         if (f != null && f.exists()) {
-            MediaController.saveFile(f.toString(), parentActivity, 1, MediaController.getDocumentSaveName(messageObject), null, uri -> BulletinFactory.createSaveToGalleryBulletin(containerView, true, 0xf9222222, 0xffffffff).show());
+            MediaController.saveFile(f.toString(), parentActivity, 1, MediaController.getDownloadSaveName(messageObject), null, uri -> BulletinFactory.createSaveToGalleryBulletin(containerView, true, 0xf9222222, 0xffffffff).show());
         } else {
             final ArrayList<MessageObject> messageObjects = new ArrayList<>();
             messageObject.qualityToSave = document;

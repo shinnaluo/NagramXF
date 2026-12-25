@@ -189,6 +189,8 @@ public class DrawerProfileCell extends FrameLayout implements NotificationCenter
         darkThemeBackgroundView.addView(darkThemeView, LayoutHelper.createFrame(24, 24, Gravity.CENTER));
         updateThemeToggleColors(Theme.getColor(Theme.key_chats_menuName));
         syncThemeToggle(Theme.isCurrentThemeDark(), false);
+        // lite: dark only, the day/night toggle has nothing to switch to
+        darkThemeBackgroundView.setVisibility(View.GONE);
         darkThemeBackgroundView.setOnClickListener(v -> {
             if (DialogsActivity.switchingTheme || Theme.isAnimatingColor()) {
                 return;
