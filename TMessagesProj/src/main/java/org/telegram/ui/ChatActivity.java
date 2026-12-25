@@ -38251,9 +38251,9 @@ public class ChatActivity extends BaseFragment implements
                     boolean video = selectedObject.isVideo();
                     boolean photo = selectedObject.isPhoto();
                     boolean gif = selectedObject.isGif();
-                    String fileName = MediaController.getDocumentSaveName(selectedObject);
-                    if (TextUtils.isEmpty(fileName)) {
-                        fileName = selectedObject.getFileName();
+                    String fileName = MediaController.getDownloadSaveName(selectedObject);
+                    if (TextUtils.isEmpty(fileName) || MediaController.isCacheLikeName(fileName)) {
+                        fileName = null;
                     }
                     String path = selectedObject.messageOwner.attachPath;
                     if (path != null && path.length() > 0) {

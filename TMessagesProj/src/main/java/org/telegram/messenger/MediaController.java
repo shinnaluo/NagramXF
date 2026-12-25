@@ -5597,7 +5597,7 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                                 path = null;
                             }
                             String name = FileLoader.getDocumentFileName(document);
-                            if (TextUtils.isEmpty(name)) {
+                            if (TextUtils.isEmpty(name) || isCacheLikeName(name)) {
                                 name = generateFileLikeName(FileLoader.getExtensionByMimeType(document.mime_type));
                             }
                             if (path != null && path.length() > 0) {
@@ -5962,6 +5962,61 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
      * Returns the original file name of the media in this message, sanitized so it is a safe save target,
      * or null when the message has no document (photos) or the document carries no file name at all.
      */
+    /** Internal cache names look like "4_5839201.mp4"; they must never reach user visible storage. */
+    public static boolean isCacheLikeName(String name) {
+        if (name == null) {
+            return false;
+        }
+        final String trimmed = name.trim();
+        if (trimmed.length() == 0) {
+            return false;
+        }
+        return trimmed.matches("^\\d+_\\d+.*") || trimmed.matches("^[0-9a-f]{32}\\..{1,8}$");
+    }
+
+    /**
+     * Readable download name: the original file name when the message carries one, otherwise
+     * "<chat name>_<yyyyMMdd_HHmmss>.<ext>" so downloads never show the internal cache hash.
+     */
+    public static String getDownloadSaveName(MessageObject messageObject) {
+        final String docName = getDocumentSaveName(messageObject);
+        if (!TextUtils.isEmpty(docName) && !isCacheLikeName(docName)) {
+            return docName;
+        }
+        String extension = null;
+        final TLRPC.Document document = messageObject == null
+                ? null
+                : (messageObject.qualityToSave != null ? messageObject.qualityToSave : messageObject.getDocument());
+        if (document != null) {
+            extension = FileLoader.getExtensionByMimeType(document.mime_type);
+            if (TextUtils.isEmpty(extension)) {
+                final String docFileName = FileLoader.getDocumentFileName(document);
+                if (!TextUtils.isEmpty(docFileName)) {
+                    final int idx = docFileName.lastIndexOf('.');
+                    if (idx > 0 && idx < docFileName.length() - 1) {
+                        extension = docFileName.substring(idx);
+                    }
+                }
+            }
+        }
+        if (TextUtils.isEmpty(extension)) {
+            extension = messageObject != null && messageObject.isVideo() ? ".mp4" : ".jpg";
+        }
+        if (!extension.startsWith(".")) {
+            extension = "." + extension;
+        }
+        String chatName = messageObject == null ? null : ChatsHelper.getChatFolderName(messageObject);
+        if (chatName == null) {
+            chatName = "";
+        }
+        chatName = chatName.trim();
+        if (chatName.length() > 40) {
+            chatName = chatName.substring(0, 40);
+        }
+        final String timeStamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(new java.util.Date());
+        return (chatName.length() == 0 ? "" : chatName + "_") + timeStamp + extension;
+    }
+
     public static String getDocumentSaveName(MessageObject messageObject) {
         if (messageObject == null) {
             return null;
@@ -5996,6 +6051,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
             if (!TextUtils.isEmpty(extension)) {
                 name = name + extension;
             }
+        }
+        if (isCacheLikeName(name)) {
+            return null;
         }
         return name;
     }
