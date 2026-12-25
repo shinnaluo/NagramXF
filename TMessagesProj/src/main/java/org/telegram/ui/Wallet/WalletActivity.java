@@ -98,6 +98,18 @@ public class WalletActivity extends UniversalFragment {
         return String.format(Locale.US, "%.2f GRAM", nanotons / 1_000_000_000.0);
     }
 
+    public void showCollectibles() {
+        showNotice(getContext());
+    }
+
+    void prepareSendLanding(TL_wallet.walletTransaction transaction) {
+        showTransactions();
+    }
+
+    TransactionCell findSendLanding(TL_wallet.walletTransaction transaction) {
+        return null;
+    }
+
     public void showTransactions() {
         showNotice(getContext());
     }
