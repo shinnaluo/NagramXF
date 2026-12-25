@@ -1737,7 +1737,7 @@ public class ImageLoader {
         private void onPostExecute(final Drawable drawable) {
             AndroidUtilities.runOnUIThread(() -> {
                 // save deleted media from cache
-                if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && cacheImage.finalFilePath != null && cacheImage.parentObject instanceof MessageObject messageObject) {
+                if ((false /*LITE: 保存已删除消息已停用*/) && cacheImage.finalFilePath != null && cacheImage.parentObject instanceof MessageObject messageObject) {
                     if (messageObject.isAyuDeleted()) {
                         String fileName = cacheImage.finalFilePath.getName();
                         if (fileName.endsWith(".jpg") || fileName.endsWith(".mp4")) {
@@ -2299,7 +2299,7 @@ public class ImageLoader {
                             }
                         }
                         NotificationCenter.getInstance(currentAccount).postNotificationName(NotificationCenter.fileLoaded, location, finalFile);
-                        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && ayuDeleted) {
+                        if ((false /*LITE: 保存已删除消息已停用*/) && ayuDeleted) {
                             NotificationCenter.getInstance(currentAccount).postNotificationName(AyuConstants.DELETED_MEDIA_LOADED_NOTIFICATION, location, finalFile);
                         }
                         ImageLoader.this.fileDidLoaded(location, finalFile, type);

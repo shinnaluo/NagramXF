@@ -4659,7 +4659,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                 return;
             }
 
-            if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+            if ((false /*LITE: 保存已删除消息已停用*/)) {
                 return;
             }
 

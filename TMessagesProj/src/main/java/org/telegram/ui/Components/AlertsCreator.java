@@ -8190,7 +8190,7 @@ public class AlertsCreator {
 
         // --- AyuGram hook
         final boolean[] keepLocally = {false};
-        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if ((false /*LITE: 保存已删除消息已停用*/)) {
             if (ayuFrameLayout == null) {
                 ayuFrameLayout = new FrameLayout(activity);
                 builder.setView(ayuFrameLayout);
@@ -8309,7 +8309,7 @@ public class AlertsCreator {
                         }
                     }
                     // --- AyuGram hook
-                    if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                    if ((false /*LITE: 保存已删除消息已停用*/)) {
                         ArrayList<Integer> finalIds = ids;
                         AndroidUtilities.runOnUIThread(() -> {
                             // invalidating views

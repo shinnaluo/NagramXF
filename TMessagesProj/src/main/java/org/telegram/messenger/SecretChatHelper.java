@@ -259,7 +259,7 @@ public class SecretChatHelper extends BaseController {
         }
         if (newChat instanceof TLRPC.TL_encryptedChatDiscarded && newChat.history_deleted) {
             // don't delete encrypted chat dialog if save deleted messages is enabled
-            if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+            if (!(false /*LITE: 保存已删除消息已停用*/)) {
                 AndroidUtilities.runOnUIThread(() -> getMessagesController().deleteDialog(dialog_id, 0));
             }
         }

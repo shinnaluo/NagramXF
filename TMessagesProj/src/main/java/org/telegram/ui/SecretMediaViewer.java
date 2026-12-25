@@ -478,7 +478,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
         if (id == NotificationCenter.messagesDeleted) {
             boolean scheduled = (Boolean) args[2];
             // keep the viewer open when deleted-message saving is on
-            if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() || scheduled) {
+            if ((false /*LITE: 保存已删除消息已停用*/) || scheduled) {
                 return;
             }
             if (currentMessageObject == null) {
@@ -1361,7 +1361,7 @@ public class SecretMediaViewer implements NotificationCenter.NotificationCenterD
     private void showSecretHint() {
         secretHint.setMultilineText(true);
         int textRes;
-        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if ((false /*LITE: 保存已删除消息已停用*/)) {
             textRes = isVideo ? R.string.OnceVideoMessageNote : R.string.OncePhotoMessageNote;
         } else {
             textRes = isVideo ? R.string.VideoShownOnce : R.string.PhotoShownOnce;

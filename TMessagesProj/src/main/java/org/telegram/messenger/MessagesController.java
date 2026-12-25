@@ -7790,7 +7790,7 @@ public class MessagesController extends BaseController implements NotificationCe
 
         // --- AyuGram hook
         int ayuDeletedMessagesCount = 0;
-        if (!scheduled && !quickReplies && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && messages != null && !messages.isEmpty()) {
+        if (!scheduled && !quickReplies && (false /*LITE: 保存已删除消息已停用*/) && messages != null && !messages.isEmpty()) {
             var ayuMessagesController = AyuMessagesController.getInstance();
             final ArrayList<Integer> messagesCopy = new ArrayList<>(messages);
             final long dialogIdFinal = dialogId;
@@ -8616,7 +8616,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         // --- AyuGram hook: 区分用户主动删除与远端删除/撤回
         // 无许可且属于远端删除时保存会话快照供恢复；否则清除已有快照，避免会话被恢复回列表
-        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if ((false /*LITE: 保存已删除消息已停用*/)) {
             if (!AyuState.getAllowDeleteDialogs()
                     && (onlyHistory == 3 || (DialogObject.isEncryptedDialog(did) && onlyHistory == 0))) {
                 AyuMessagesController.getInstance().onDialogDeleted(currentAccount, did);
@@ -10719,7 +10719,7 @@ public class MessagesController extends BaseController implements NotificationCe
         final HashMap<String, ArrayList<MessageObject>> webpagesToReload = new HashMap<>();
         final TLRPC.messages_Messages displayMessagesRes;
         final AyuHistoryPagination.Page<?> ayuHistoryPage;
-        if (needProcess && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && mode == 0) {
+        if (needProcess && (false /*LITE: 保存已删除消息已停用*/) && mode == 0) {
             // 展示页的裁剪和补全不能改变已交给存储队列的服务端结果；密聊走 hook 内的负 id 分支
             displayMessagesRes = new TLRPC.TL_messages_messages();
             displayMessagesRes.messages = new ArrayList<>(messagesRes.messages);
@@ -11067,7 +11067,7 @@ public class MessagesController extends BaseController implements NotificationCe
             if (!added) {
                 return 0;
             }
-            if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+            if ((false /*LITE: 保存已删除消息已停用*/)) {
                 AyuMessagesController.getInstance().updateDeletedDialogsFolder(currentAccount, dialogIds, folderId);
             }
             sortDialogs(null);
@@ -12347,7 +12347,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 int archivedDialogsCount = 0;
                 int lastDialogDate = migrate && !allDialogs.isEmpty() ? allDialogs.get(allDialogs.size() - 1).last_message_date : 0;
                 ArrayList<Long> ayuOfficialDialogIds = null;
-                if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                if ((false /*LITE: 保存已删除消息已停用*/)) {
                     ayuOfficialDialogIds = new ArrayList<>(new_dialogs_dict.size());
                 }
                 for (int a = 0; a < new_dialogs_dict.size(); a++) {
@@ -16495,7 +16495,7 @@ public class MessagesController extends BaseController implements NotificationCe
         ArrayList<Integer> messageIds = new ArrayList<>(ids);
         long resolvedDialogId = dialogId != 0 ? dialogId : -channelId;
         Runnable clear = () -> deleteMessagesByPushInternal(resolvedDialogId, messageIds, channelId);
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!(false /*LITE: 保存已删除消息已停用*/)) {
             clear.run();
             return;
         }
@@ -18747,7 +18747,7 @@ public class MessagesController extends BaseController implements NotificationCe
         }
 
         // --- AyuGram request hook
-        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && deletedMessages != null) {
+        if ((false /*LITE: 保存已删除消息已停用*/) && deletedMessages != null) {
             var ayuMessagesController = AyuMessagesController.getInstance();
             var messagesToArchive = new LongSparseArray<ArrayList<TLRPC.Message>>();
             HashSet<AyuMessageKey> collected = new HashSet<>();
@@ -22370,7 +22370,7 @@ public class MessagesController extends BaseController implements NotificationCe
                 getMessagesStorage().getStorageQueue().postRunnable(() -> {
                     ArrayList<Integer> dbMessages = getMessagesStorage().getCachedMessagesInRange(dialogId, minDate, maxDate);
                     // --- AyuGram hook: save before range delete
-                    if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && dbMessages != null && !dbMessages.isEmpty()) {
+                    if ((false /*LITE: 保存已删除消息已停用*/) && dbMessages != null && !dbMessages.isEmpty()) {
                         ArrayList<Integer> toSaveIds = new ArrayList<>();
                         for (int i = 0, N = dbMessages.size(); i < N; i++) {
                             Integer msgId = dbMessages.get(i);

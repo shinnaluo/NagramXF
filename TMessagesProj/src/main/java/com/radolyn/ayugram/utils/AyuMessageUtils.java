@@ -1250,7 +1250,7 @@ public abstract class AyuMessageUtils {
     }
 
     public static boolean shouldSaveMedia(int accountId, long dialogId) {
-        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && NaConfig.INSTANCE.getMessageSavingSaveMedia().Bool()) {
+        if ((false /*LITE: 保存已删除消息已停用*/) && NaConfig.INSTANCE.getMessageSavingSaveMedia().Bool()) {
             if (DialogObject.isUserDialog(dialogId)) {
                 return NaConfig.INSTANCE.getSaveMediaInPrivateChats().Bool();
             }
@@ -1274,7 +1274,7 @@ public abstract class AyuMessageUtils {
     }
 
     public static File decryptAndSaveMedia(String fileName, File encryptedFile, MessageObject messageObject) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!(false /*LITE: 保存已删除消息已停用*/)) {
             return null;
         }
         File AttachmentsDir = AyuMessagesController.attachmentsPath;
@@ -1403,7 +1403,7 @@ public abstract class AyuMessageUtils {
     }
 
     public static File saveDownloadedMedia(File downloadedFile) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!(false /*LITE: 保存已删除消息已停用*/)) {
             return null;
         }
         if (downloadedFile == null) {

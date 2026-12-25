@@ -174,7 +174,7 @@ public class AyuState {
      * 标记阅后即焚媒体已被查看过。
      */
     public static void setMessageBurned(int account, long dialogId, int messageId) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!(false /*LITE: 保存已删除消息已停用*/)) {
             return;
         }
         long clientUserId = UserConfig.getInstance(account).getClientUserId();
@@ -182,7 +182,7 @@ public class AyuState {
     }
 
     public static boolean isMessageBurned(int account, long dialogId, int messageId) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!(false /*LITE: 保存已删除消息已停用*/)) {
             return false;
         }
         long clientUserId = UserConfig.getInstance(account).getClientUserId();

@@ -97,7 +97,7 @@ public class DeletedDialogService {
     }
 
     public void onDialogDeleted(int account, long dialogId) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!(false /*LITE: 保存已删除消息已停用*/)) {
             return;
         }
         try {
@@ -138,7 +138,7 @@ public class DeletedDialogService {
     }
 
     public void loadAndRestore(int account) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!(false /*LITE: 保存已删除消息已停用*/)) {
             return;
         }
         if (!UserConfig.getInstance(account).isClientActivated()) {
@@ -173,7 +173,7 @@ public class DeletedDialogService {
 
     /** 重新载入最后消息缓存（归档行被删除后刷新会话预览）。 */
     public void reloadLastMessages(int account) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!(false /*LITE: 保存已删除消息已停用*/)) {
             return;
         }
         loadLastMessages(account);
@@ -460,7 +460,7 @@ public class DeletedDialogService {
         if (dialogIds == null || dialogIds.isEmpty()) {
             return;
         }
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!(false /*LITE: 保存已删除消息已停用*/)) {
             return;
         }
         long userId = UserConfig.getInstance(account).clientUserId;

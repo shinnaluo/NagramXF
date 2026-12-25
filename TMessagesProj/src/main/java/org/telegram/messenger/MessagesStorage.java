@@ -15730,7 +15730,7 @@ public class MessagesStorage extends BaseController {
                 cursor = null;
                 if (!dialogs.isEmpty()) {
                     // save deleted messages from encrypted chats
-                    if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                    if ((false /*LITE: 保存已删除消息已停用*/)) {
                         var ayuMessagesController = AyuMessagesController.getInstance();
                         for (int a = 0, N = dialogs.size(); a < N; a++) {
                             long dialogId = dialogs.keyAt(a);
@@ -15750,7 +15750,7 @@ public class MessagesStorage extends BaseController {
                         long dialogId = dialogs.keyAt(a);
                         ArrayList<Integer> mids = dialogs.valueAt(a);
                         // notify about deleted messages
-                        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                        if ((false /*LITE: 保存已删除消息已停用*/)) {
                             final long dialogIdFinal = dialogId;
                             final ArrayList<Integer> midsFinal = new ArrayList<>(mids);
                             AndroidUtilities.runOnUIThread(() -> getNotificationCenter().postNotificationName(AyuConstants.MESSAGES_DELETED_NOTIFICATION, dialogIdFinal, midsFinal));
@@ -20214,7 +20214,7 @@ public class MessagesStorage extends BaseController {
     }
 
     private void saveDeletedMessagesBeforeDialogClear(long dialogId, long keepMid1, long keepMid2) {
-        if (!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if (!(false /*LITE: 保存已删除消息已停用*/)) {
             return;
         }
         // 密聊整段清理由 SecretChatHelper 的 onHistoryFlushed 链路负责归档，

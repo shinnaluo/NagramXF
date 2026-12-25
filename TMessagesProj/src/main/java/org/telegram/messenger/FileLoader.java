@@ -1846,7 +1846,7 @@ public class FileLoader extends BaseController {
 
     public void deleteFiles(final ArrayList<File> files, final int type) {
         // keep burned media files (and their .enc/.key counterparts) on disk when deleted-message saving is on
-        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+        if ((false /*LITE: 保存已删除消息已停用*/)) {
             return;
         }
         if (files == null || files.isEmpty()) {

@@ -650,7 +650,7 @@ public class SecretVoicePlayer extends Dialog {
                     }
                 }
                 hintView.setText(AndroidUtilities.replaceTags(LocaleController.formatString(isRound ? R.string.VideoOnceOutHint : R.string.VoiceOnceOutHint, name)));
-            } else if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+            } else if ((false /*LITE: 保存已删除消息已停用*/)) {
                 hintView.setText(AndroidUtilities.replaceTags(LocaleController.getString(isRound ? R.string.ExpiringVideoMessageNote : R.string.ExpiringVoiceMessageNote)));
             } else {
                 hintView.setText(AndroidUtilities.replaceTags(LocaleController.getString(isRound ? R.string.VideoOnceHint : R.string.VoiceOnceHint)));
@@ -688,7 +688,7 @@ public class SecretVoicePlayer extends Dialog {
         }
         closeButton.setPadding(dp(12), dp(6), dp(12), dp(6));
         ScaleStateListAnimator.apply(closeButton);
-        closeButton.setText(LocaleController.getString(isOut || NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() ? R.string.VoiceOnceClose : R.string.VoiceOnceDeleteClose));
+        closeButton.setText(LocaleController.getString(isOut || (false /*LITE: 保存已删除消息已停用*/) ? R.string.VoiceOnceClose : R.string.VoiceOnceDeleteClose));
         closeButton.setOnClickListener(v -> {
             dismiss();
         });

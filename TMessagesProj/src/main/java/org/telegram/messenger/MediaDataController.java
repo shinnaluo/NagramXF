@@ -4032,7 +4032,7 @@ public class MediaDataController extends BaseController {
             searchServerResultMessagesMap[1].clear();
             int deletedRequest = deletedSearchGeneration.incrementAndGet();
             searchDeletedResultMessages.clear();
-            if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && !DialogObject.isEncryptedDialog(dialogId)) {
+            if ((false /*LITE: 保存已删除消息已停用*/) && !DialogObject.isEncryptedDialog(dialogId)) {
                 final long deletedSearchTopicId = getMessagesController().isForum(dialogId) || getMessagesController().isMonoForum(dialogId) ? replyMessageId : 0;
                 final String deletedSearchQuery = query;
                 final int deletedSearchGuid = guid;
@@ -4672,7 +4672,7 @@ public class MediaDataController extends BaseController {
 
             Utilities.searchQueue.postRunnable(() -> {
                 // --- AyuGram hook: 把已删除的媒体一并显示在媒体页
-                if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && !DialogObject.isEncryptedDialog(dialogId)) {
+                if ((false /*LITE: 保存已删除消息已停用*/) && !DialogObject.isEncryptedDialog(dialogId)) {
                     AyuHistoryHook.injectDeletedMedia(currentAccount, res, dialogId, topicId, type, max_id, min_id, topReached);
                 }
                 // --- AyuGram hook
@@ -6782,7 +6782,7 @@ public class MediaDataController extends BaseController {
                             }
                         }
 
-                        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool() && !ids.isEmpty()) {
+                        if ((false /*LITE: 保存已删除消息已停用*/) && !ids.isEmpty()) {
                             for (TLRPC.Message message : AyuHistoryHook.loadDeletedRepliesForLoad(currentAccount, did, new ArrayList<>(ids))) {
                                 MessagesStorage.addUsersAndChatsFromMessage(message, usersToLoad, chatsToLoad, null);
                                 result.add(message);

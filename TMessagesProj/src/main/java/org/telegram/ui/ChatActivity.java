@@ -10474,7 +10474,7 @@ public class ChatActivity extends BaseFragment implements
         }
 
         boolean showGhostMode = !ChatObject.isChannelAndNotMegaGroup(currentChat);
-        boolean showSaveDeleted = NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool();
+        boolean showSaveDeleted = (false /*LITE: 保存已删除消息已停用*/);
         boolean showRegexFilters = NaConfig.INSTANCE.getRegexFiltersEnabled().Bool();
         boolean showViewDeleted = showSaveDeleted && NaConfig.INSTANCE.getChatMenuItemViewDeleted().Bool();
         boolean showClearDeleted = showSaveDeleted && NaConfig.INSTANCE.getChatMenuItemClearDeleted().Bool();
@@ -26042,7 +26042,7 @@ public class ChatActivity extends BaseFragment implements
                 builder.setTopAnimationIsNew(true);
                 if (reason == 0) {
                     if (currentChat instanceof TLRPC.TL_channelForbidden) {
-                        if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) return;
+                        if ((false /*LITE: 保存已删除消息已停用*/)) return;
                         builder.setTitle(LocaleController.getString(R.string.ChannelCantOpenBannedByAdminTitle));
                         builder.setMessage(LocaleController.getString(R.string.ChannelCantOpenBannedByAdmin));
                     } else {
@@ -26749,7 +26749,7 @@ public class ChatActivity extends BaseFragment implements
                     }
                 }
                 // AyuHistoryHook: fix replyMessage
-                if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                if ((false /*LITE: 保存已删除消息已停用*/)) {
                     for (int a = 0, N = messages.size(); a < N; a++) {
                         MessageObject messageObject = messages.get(a);
                         if (messageObject.getReplyMsgId() != 0 && (messageObject.replyMessageObject == null || messageObject.replyMessageObject.messageOwner instanceof TLRPC.TL_messageEmpty)) {
@@ -29972,7 +29972,7 @@ public class ChatActivity extends BaseFragment implements
         for (MessageObject message : visibleMessages) {
             if (message == null || message.messageOwner == null || !deletion.affects(message.getId()) || message.getDialogId() != deletion.dialogId) continue;
             int messageId = message.getId();
-            if (NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+            if ((false /*LITE: 保存已删除消息已停用*/)) {
                 if (deletion.isSaved(messageId)) {
                     markArchivedMessage(message, deletion.deleteDate);
                     continue;
@@ -46607,7 +46607,7 @@ public class ChatActivity extends BaseFragment implements
             } else if (message.needDrawBluredPreview(!message.messageOwner.ayuDeleted)) {
                 Runnable openAction = sendSecretMessageRead(message, false);
                 Runnable closeAction = sendSecretMediaDelete(message);
-                if (closeAction == null && NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                if (closeAction == null && (false /*LITE: 保存已删除消息已停用*/)) {
                     // keep an archived copy and mark as viewed even though nothing gets deleted
                     closeAction = () -> {
                         boolean alreadyBurned = AyuState.isMessageBurned(currentAccount, message.getDialogId(), message.getId());

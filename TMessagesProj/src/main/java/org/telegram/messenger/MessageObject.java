@@ -10498,7 +10498,7 @@ public class MessageObject {
     }
 
     public boolean needDrawBluredPreview() {
-        return needDrawBluredPreview(!NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool());
+        return needDrawBluredPreview(!(false /*LITE: 保存已删除消息已停用*/));
     }
 
     /**

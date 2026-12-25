@@ -333,7 +333,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     private void applyDeletedTopicPreview(MessageObject preview, long topicId) {
         if (preview == null || preview == message || preview.messageOwner == null
-                || !xyz.nextalone.nagram.NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()) {
+                || !xyz.nextalone.nagram.(false /*LITE: 保存已删除消息已停用*/)) {
             return;
         }
         if (preview.messageOwner instanceof TLRPC.TL_messageService || preview.messageOwner instanceof TLRPC.TL_messageEmpty) {

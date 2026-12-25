@@ -102,7 +102,6 @@ public class NekoAyuSpySettingsActivity extends BaseNekoXSettingsActivity {
     private final AbstractConfigCell relativeLastSeenRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getRelativeLastSeen(), null, getString(R.string.AyuRelativeLastSeen)));
     private final AbstractConfigCell saveReadDateRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getSaveReadDate()));
     private final AbstractConfigCell saveReadDateInfoRow = cellGroup.appendCell(new ConfigCellCustom("SaveReadDateInfo", CellGroup.ITEM_TYPE_TEXT, false));
-    private final AbstractConfigCell enableSaveDeletedMessagesRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getEnableSaveDeletedMessages()));
     private final AbstractConfigCell enableSaveEditsHistoryRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getEnableSaveEditsHistory()));
     private final AbstractConfigCell saveExclusionsRow = cellGroup.appendCell(new ConfigCellCustom("AyuSaveExclusions", CellGroup.ITEM_TYPE_TEXT_SETTINGS_CELL, true, R.string.AyuSaveExclusions));
     private final AbstractConfigCell saveDeletedMessageForBotsUserRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getSaveDeletedMessageForBotUser()));
@@ -979,7 +978,7 @@ public class NekoAyuSpySettingsActivity extends BaseNekoXSettingsActivity {
 
     /** The exclusion list only matters while deleted messages or edit history are kept. */
     private void checkSaveExclusionsRow() {
-        boolean enabled = NaConfig.INSTANCE.getEnableSaveDeletedMessages().Bool()
+        boolean enabled = (false /*LITE: 保存已删除消息已停用*/)
                 || NaConfig.INSTANCE.getEnableSaveEditsHistory().Bool();
         if (listAdapter == null) {
             if (!enabled) {
