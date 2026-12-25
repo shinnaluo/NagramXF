@@ -473,7 +473,7 @@ public abstract class AyuHistoryHook {
     public static ArrayList<TLRPC.Message> loadDeletedRepliesForLoad(int currentAccount, long dialogId, List<Integer> messageIds) {
         ArrayList<TLRPC.Message> result = new ArrayList<>();
         if (messageIds == null || messageIds.isEmpty() || dialogId == 0
-                || !xyz.nextalone.nagram.(false /*LITE: 保存已删除消息已停用*/)) {
+                || !(false /*LITE: 保存已删除消息已停用*/)) {
             return result;
         }
         try {
