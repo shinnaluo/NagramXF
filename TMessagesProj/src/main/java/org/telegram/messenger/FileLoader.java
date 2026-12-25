@@ -942,6 +942,13 @@ public class FileLoader extends BaseController {
                         customPath = true;
                         storeFileName = file.getName();
                         storeDir = file.getParentFile();
+                        if (!isStory && document != null && parentObject instanceof MessageObject) {
+                            final File renamed = renameLegacyInternalName(file, (MessageObject) parentObject, document, type);
+                            if (renamed != null) {
+                                storeFileName = renamed.getName();
+                                storeDir = renamed.getParentFile();
+                            }
+                        }
                     }
                 }
                 if (!customPath) {
@@ -1037,6 +1044,9 @@ public class FileLoader extends BaseController {
                 if (!operation.isPreloadVideoOperation() && operation.isPreloadFinished()) {
                     checkDownloadQueue(operation, operation.getQueue(), 0);
                     return;
+                }
+                if (!operation.isPreloadVideoOperation() && document != null && parentObject instanceof MessageObject) {
+                    renameLegacyInternalName(finalFile, (MessageObject) parentObject, document, finalType);
                 }
                 FilePathDatabase.FileMeta fileMeta = getFileMetadataFromParent(currentAccount, parentObject);
                 if (fileMeta != null) {
@@ -1303,6 +1313,62 @@ public class FileLoader extends BaseController {
             }
         }
         return "";
+    }
+
+    /**
+     * Files downloaded before the readable naming existed are stored as "dcId_documentId.ext".
+     * Once such a file is complete, rename it in place to the readable name and refresh the path
+     * database so the download folder never keeps showing the internal id.
+     */
+    private File renameLegacyInternalName(File file, MessageObject parentMessage, TLRPC.Document document, int type) {
+        if (file == null || parentMessage == null || document == null || document.id == 0) {
+            return null;
+        }
+        final String currentName = file.getName();
+        if (currentName == null || !currentName.matches("^\\d+_\\d+.*")) {
+            return null;
+        }
+        if (!file.isFile() || document.size <= 0 || file.length() != document.size) {
+            return null;
+        }
+        if (parentMessage.isPhoto() || parentMessage.isAnyKindOfSticker() || parentMessage.isVoice() || parentMessage.isRoundVideo() || parentMessage.isMusic()) {
+            return null;
+        }
+        if (!(parentMessage.isVideo() || parentMessage.isDocument() || parentMessage.isGif())) {
+            return null;
+        }
+        String readable = MediaController.getStorageSaveName(parentMessage);
+        if (TextUtils.isEmpty(readable) || MediaController.isCacheLikeName(readable)) {
+            return null;
+        }
+        final File dir = file.getParentFile();
+        if (dir == null) {
+            return null;
+        }
+        File target = new File(dir, readable);
+        if (target.getAbsolutePath().equals(file.getAbsolutePath())) {
+            return null;
+        }
+        if (target.exists()) {
+            final int dot = readable.lastIndexOf('.');
+            final String suffix = "_" + (document.id % 100000);
+            final String alternative = dot > 0 ? readable.substring(0, dot) + suffix + readable.substring(dot) : readable + suffix;
+            target = new File(dir, alternative);
+            if (target.exists()) {
+                return null;
+            }
+        }
+        try {
+            if (!file.renameTo(target)) {
+                return null;
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        }
+        getFileDatabase().putPath(document.id, document.dc_id, type, 0, target.getAbsolutePath());
+        FileLog.d("renamed download " + currentName + " -> " + target.getName());
+        return target;
     }
 
     public File getPathToMessage(TLRPC.Message message) {
