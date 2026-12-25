@@ -3991,6 +3991,12 @@ public class Theme {
                 themeConfig.edit().putString("lastDayTheme", "Blue").apply();
             }
 
+            // lite: dark only - the day theme is gone, Night is the one and only theme
+            if (themeDarkBlue != null) {
+                applyingTheme = themeDarkBlue;
+                currentNightTheme = themeDarkBlue;
+            }
+
             SharedPreferences.Editor oldEditor = null;
             SharedPreferences.Editor oldEditorNew = null;
             for (ThemeInfo info : themesDict.values()) {
@@ -5531,6 +5537,13 @@ public class Theme {
         if (themeInfo == null) {
             return;
         }
+        // lite: dark only - a light theme must never be applied, whatever asks for it
+        if (!themeInfo.isDark()) {
+            ThemeInfo liteNight = themesDict.get("Night");
+            if (liteNight != null) {
+                themeInfo = liteNight;
+            }
+        }
         applyThemeGeneration++;
         ThemeEditorView editorView = ThemeEditorView.getInstance();
         if (editorView != null) {
@@ -5658,6 +5671,13 @@ public class Theme {
                 onDone.run();
             }
             return;
+        }
+        // lite: dark only - a light theme must never be applied, whatever asks for it
+        if (!themeInfo.isDark()) {
+            ThemeInfo liteNight = themesDict.get("Night");
+            if (liteNight != null) {
+                themeInfo = liteNight;
+            }
         }
         ThemeEditorView editorView = ThemeEditorView.getInstance();
         if (editorView != null) {
