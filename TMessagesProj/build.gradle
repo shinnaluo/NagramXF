@@ -628,10 +628,7 @@ dependencies {
     }
     implementation "androidx.credentials:credentials:1.6.0-alpha04"
     implementation "androidx.credentials:credentials-play-services-auth:1.6.0-alpha04"
-    // payment
-    implementation('com.stripe:stripe-android:2.0.2') {
-        exclude group: 'com.android.support', module: 'support-annotations'
-    }
+    // lite: stripe dropped, no code referenced it
     implementation 'com.android.billingclient:billing:8.0.0'
     coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs_nio:2.1.5'
     testImplementation 'junit:junit:4.13.2'

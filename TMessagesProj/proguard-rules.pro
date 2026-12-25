@@ -10,7 +10,8 @@
 -keep class com.exteragram.messenger.ExteraConfig { *; }
 -keep class com.exteragram.messenger.utils.** { *; }
 -keep class org.telegram.tgnet.** { *; }
--keep class org.telegram.ui.** { *; }
+# lite: allow R8 to drop unreachable UI code; names are preserved (dontobfuscate is on).
+-keepnames class org.telegram.ui.** { *; }
 -keep class org.webrtc.* { *; }
 -keep class org.webrtc.audio.* { *; }
 -keep class com.android.dx.** { *; }
