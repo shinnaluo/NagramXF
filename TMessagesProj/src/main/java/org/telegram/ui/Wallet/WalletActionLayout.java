@@ -163,7 +163,7 @@ public class WalletActionLayout {
         }
     };
 
-    public WalletActionLayout(View parentView) {}
+    public WalletActionLayout(View parentView) {this(parentView, null); }
 
     public WalletActionLayout(View parentView, Theme.ResourcesProvider resourcesProvider) {}
 

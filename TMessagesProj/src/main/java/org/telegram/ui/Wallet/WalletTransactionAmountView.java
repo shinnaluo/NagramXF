@@ -22,7 +22,7 @@ class WalletTransactionAmountView extends FrameLayout {
     private float press;
     private boolean flying;
 
-    WalletTransactionAmountView(Context context) {}
+    WalletTransactionAmountView(Context context) {super(context); }
 
     void setAmount(CharSequence text, Drawable icon) {}
 

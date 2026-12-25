@@ -129,7 +129,7 @@ public class WalletKeysBackupFragment extends UniversalFragment implements Notif
         private  TextView statusView;
         private  ImageView arrowView;
 
-        public LocalWalletCell(Context context, Theme.ResourcesProvider resourcesProvider) {}
+        public LocalWalletCell(Context context, Theme.ResourcesProvider resourcesProvider) {super(context); }
 
         public void set(String address, long balance, int lastUsedDate, boolean outdated) {}
 

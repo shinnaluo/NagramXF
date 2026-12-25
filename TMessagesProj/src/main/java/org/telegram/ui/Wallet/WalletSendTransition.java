@@ -43,10 +43,10 @@ public final class WalletSendTransition {
     private final Runnable awaitLanding = this::awaitLanding;
 
     WalletSendTransition(ViewGroup root, View outgoing, WalletDiamondView source, WalletActivity wallet,
-                         TL_wallet.walletTransaction transaction, Runnable completion) {}
+                         TL_wallet.walletTransaction transaction, Runnable completion) {this(root, outgoing, source, wallet, transaction, completion, null); }
 
     public WalletSendTransition(ChatAttachAlert sheet, WalletDiamondView source, WalletActivity wallet,
-                                TL_wallet.walletTransaction transaction, Runnable completion) {}
+                                TL_wallet.walletTransaction transaction, Runnable completion) {this(sheet.getContainer(), sheet.getSheetContainer(), source, wallet, transaction, completion, sheet); }
 
     private WalletSendTransition(ViewGroup root, View outgoing, WalletDiamondView source, WalletActivity wallet,
                                  TL_wallet.walletTransaction transaction, Runnable completion, ChatAttachAlert sheet) {}

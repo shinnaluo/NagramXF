@@ -26,7 +26,7 @@ class WalletGiftCell extends GiftSheet.GiftCell {
     private boolean wasPressed;
     private ValueAnimator drawnScaleAnimator;
 
-    WalletGiftCell(Context context, int account, Theme.ResourcesProvider provider) {}
+    WalletGiftCell(Context context, int account, Theme.ResourcesProvider provider) {super(context, account, provider); }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {}

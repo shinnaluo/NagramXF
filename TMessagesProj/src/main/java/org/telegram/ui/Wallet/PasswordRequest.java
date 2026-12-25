@@ -88,7 +88,7 @@ public class PasswordRequest {
          Runnable cancelled;
         boolean finished;
         boolean delivering;
-        RequestScope(Runnable cleanup) {}
+        RequestScope(Runnable cleanup) {this(cleanup, null); }
         RequestScope(Runnable cleanup, Runnable cancelled) {}
         void close() {}
         TwoStepVerificationActivity passwordFragment() { return null; }

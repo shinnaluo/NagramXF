@@ -78,10 +78,10 @@ public class WalletDiamondView extends FrameLayout {
 
     private void startIdleRotation() {}
 
-    public WalletDiamondView(Context context, int sizeDp) {}
+    public WalletDiamondView(Context context, int sizeDp) {this(context, sizeDp, false); }
 
     /** Use view composition when this diamond must appear behind in-window dialogs. */
-    public WalletDiamondView(Context context, int sizeDp, boolean useTextureView) {}
+    public WalletDiamondView(Context context, int sizeDp, boolean useTextureView) {super(context); }
 
     private void setIdleAnimationEnabled(boolean enabled) {}
 

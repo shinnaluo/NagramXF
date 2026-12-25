@@ -137,9 +137,9 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
         private String decimalSeparator = ".";
         private boolean settingAmount;
 
-        public AmountInputView(Context context, Theme.ResourcesProvider resourcesProvider) {}
+        public AmountInputView(Context context, Theme.ResourcesProvider resourcesProvider) {this(context, resourcesProvider, true); }
 
-        private AmountInputView(Context context, Theme.ResourcesProvider resourcesProvider, boolean walletAmountStyle) {}
+        private AmountInputView(Context context, Theme.ResourcesProvider resourcesProvider, boolean walletAmountStyle) {super(context); }
 
         public EditTextBoldCursor getEditText() { return null; }
 
@@ -184,7 +184,7 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
             private  boolean exiting;
             private  long appearanceStart;
 
-            GlyphMotion(GlyphMotion previous, float toX) {}
+            GlyphMotion(GlyphMotion previous, float toX) {this(previous, toX, false); }
 
             GlyphMotion(GlyphMotion previous, float toX, boolean exiting) {}
 
@@ -293,7 +293,7 @@ public class WalletSendEnterAmount extends UniversalFragment implements Notifica
 
     public WalletSendEnterAmount(TLRPC.User user) {}
 
-    public WalletSendEnterAmount(String address) {}
+    public WalletSendEnterAmount(String address) {this(UserConfig.selectedAccount, address); }
 
     public WalletSendEnterAmount(int account, String address) {}
 

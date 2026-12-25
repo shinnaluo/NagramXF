@@ -41,9 +41,9 @@ public class NavBottomSheet extends BottomSheet {
     private FrameLayout footerContainer;
     private Integer backgroundColorOverride;
 
-    public NavBottomSheet(Context context, Theme.ResourcesProvider resourcesProvider, View... pages) {}
+    public NavBottomSheet(Context context, Theme.ResourcesProvider resourcesProvider, View... pages) {this(context, resourcesProvider, pages == null ? null : Arrays.asList(pages)); }
 
-    public NavBottomSheet(Context context, Theme.ResourcesProvider resourcesProvider, List<View> pages) {}
+    public NavBottomSheet(Context context, Theme.ResourcesProvider resourcesProvider, List<View> pages) {super(context, true, resourcesProvider); }
 
     /**
      * Pins a view to the bottom of the sheet, outside the pager, so it stays in
@@ -100,7 +100,7 @@ public class NavBottomSheet extends BottomSheet {
 
         private  FrameLayout content;
 
-        public Page(Context context) {}
+        public Page(Context context) {super(context); }
 
         public FrameLayout getContent() { return null; }
 
@@ -115,7 +115,7 @@ public class NavBottomSheet extends BottomSheet {
         private final Path clipPath = new Path();
         private float top;
 
-        public NavContainerView(Context context) {}        @Override
+        public NavContainerView(Context context) {super(context); }        @Override
         protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {}
 
         private float navTopFor(View page) { return 0; }

@@ -34,7 +34,7 @@ import java.util.Locale;
  */
 public class WalletActivity extends UniversalFragment {
 
-    public WalletActivity() {}
+    public WalletActivity() {super(); }
 
     private static BottomSheet.Builder noticeBuilder(Context context) { return null; }
 
@@ -108,9 +108,9 @@ public class WalletActivity extends UniversalFragment {
 
         public boolean shadowed = false;
 
-        public TabsView(Context context, CharSequence[] tabTitles, Utilities.Callback<Integer> onTabClick) {}
+        public TabsView(Context context, CharSequence[] tabTitles, Utilities.Callback<Integer> onTabClick) {this(context, tabTitles, onTabClick, null); }
 
-        public TabsView(Context context, CharSequence[] tabTitles, Utilities.Callback<Integer> onTabClick, Theme.ResourcesProvider resourcesProvider) {}
+        public TabsView(Context context, CharSequence[] tabTitles, Utilities.Callback<Integer> onTabClick, Theme.ResourcesProvider resourcesProvider) {super(context); }
 
         @Override
         public void updateColors() {}

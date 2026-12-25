@@ -20,7 +20,7 @@ class CollectibleFlickerCell extends FlickerLoadingView {
     /** The height a gift tile of the grid was measured at last, for loading tiles without one on screen. */
     static int lastGiftCellHeight;
 
-    CollectibleFlickerCell(Context context, Theme.ResourcesProvider resourcesProvider) {}
+    CollectibleFlickerCell(Context context, Theme.ResourcesProvider resourcesProvider) {super(context, resourcesProvider); }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {}

@@ -97,18 +97,18 @@ public class WalletCardComponent extends FrameLayout implements NotificationCent
     private int currentAccount = UserConfig.selectedAccount;
     private GramWallet wallet;
 
-    public WalletCardComponent(Context context) {}
+    public WalletCardComponent(Context context) {this(context, false, R.drawable.wallet_card_qr, QR_BUTTON_RIGHT_PADDING); }
 
-    public WalletCardComponent(Context context, boolean use2D) {}
+    public WalletCardComponent(Context context, boolean use2D) {this(context, use2D, R.drawable.wallet_card_qr, QR_BUTTON_RIGHT_PADDING); }
 
-    public WalletCardComponent(Context context, boolean use2D, int cardIconResId) {}
+    public WalletCardComponent(Context context, boolean use2D, int cardIconResId) {this(context, use2D, cardIconResId, QR_BUTTON_RIGHT_PADDING); }
 
     public WalletCardComponent(
             Context context,
             boolean use2D,
             int cardIconResId,
             int qrButtonRightPadding
-    ) {}
+    ) {super(context); }
 
     /** Opt in only for the main wallet screen; other cards retain the text icon. */
     public void setDiamondOnCard(boolean enabled) {}

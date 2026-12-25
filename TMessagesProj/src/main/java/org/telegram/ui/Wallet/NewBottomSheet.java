@@ -28,7 +28,7 @@ public class NewBottomSheet extends BottomSheetWithRecyclerListView implements T
     private final Paint navigationBarPaint = new Paint();
     private float sheetTop;
 
-    public NewBottomSheet(Context context, ViewGroup container, Theme.ResourcesProvider resourcesProvider) {}
+    public NewBottomSheet(Context context, ViewGroup container, Theme.ResourcesProvider resourcesProvider) {super(context, null, true, false, false, resourcesProvider); }
 
     protected int getSheetBackgroundColor() { return 0; }
 

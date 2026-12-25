@@ -449,7 +449,7 @@ public class WalletEngine2 implements AutoCloseable {
          long retryAfterMs;
 
         @Keep
-        SendResolution(String operationId, int nativePhase, String transactionHash, String error, long retryAfterMs) { return null; }
+        SendResolution(String operationId, int nativePhase, String transactionHash, String error, long retryAfterMs) {}
     }
 
     private long resolvePendingSend() { return 0; }
@@ -493,7 +493,7 @@ public class WalletEngine2 implements AutoCloseable {
         private  Utilities.Callback2<SecretPhrase, byte[]> onReplacement;
 
         RotationCallbacks(Utilities.Callback2<SendPhase, String> onState,
-                          Utilities.Callback2<SecretPhrase, byte[]> onReplacement) {}
+                          Utilities.Callback2<SecretPhrase, byte[]> onReplacement) {super((phase, error, transactionHash) -> onState.run(phase, error)); }
 
         @Keep
         private void replacement(byte[] phrase, byte[] publicKey) {}
@@ -513,7 +513,7 @@ public class WalletEngine2 implements AutoCloseable {
          String encryptedCommentBody;
 
         @Keep
-        PreparedSend(String externalBoc, String internalBoc, String encryptedCommentBody) { return null; }
+        PreparedSend(String externalBoc, String internalBoc, String encryptedCommentBody) {}
 
         private static byte[] decodeTransferBoc(String boc) { return null; }
     }
@@ -525,7 +525,7 @@ public class WalletEngine2 implements AutoCloseable {
          byte[] newPublicKey;
 
         @Keep
-        PreparedRotation(String externalBoc, String internalBoc, byte[] phrase, byte[] publicKey) { return null; }
+        PreparedRotation(String externalBoc, String internalBoc, byte[] phrase, byte[] publicKey) {}
     }
 
     private static native TL_wallet.walletTransaction nativeEmulateRotateKey(long handle, String address);
@@ -592,7 +592,7 @@ public class WalletEngine2 implements AutoCloseable {
             // Matches wallet-engine's StatuslessHostErrorKind.
             @Keep final int kind;
 
-            HostException(int kind) {}
+            HostException(int kind) {super("Wallet provider request failed"); }
         }
 
         public HttpTransport(int currentAccount) {}

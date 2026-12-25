@@ -99,13 +99,13 @@ public class WalletCard2DView extends FrameLayout implements SensorEventListener
         public void run() {}
     };
 
-    public WalletCard2DView(Context context) {}
+    public WalletCard2DView(Context context) {this(context, org.telegram.messenger.R.drawable.wallet_card_qr); }
 
-    public WalletCard2DView(Context context, int cardIconResId) {}
+    public WalletCard2DView(Context context, int cardIconResId) {this(context, cardIconResId, DEFAULT_QR_BUTTON_RIGHT_PADDING); }
 
-    public WalletCard2DView(Context context, int cardIconResId, int qrButtonRightPadding) {}
+    public WalletCard2DView(Context context, int cardIconResId, int qrButtonRightPadding) {this(context, cardIconResId, qrButtonRightPadding, false); }
 
-    WalletCard2DView(Context context, int cardIconResId, int qrButtonRightPadding, boolean externallyControlled) {}
+    WalletCard2DView(Context context, int cardIconResId, int qrButtonRightPadding, boolean externallyControlled) {super(context); }
 
     /** Maps the face layer's coordinates into projectedCard's. */
     void getFrontFaceProjection(Matrix result) {}
@@ -181,7 +181,7 @@ public class WalletCard2DView extends FrameLayout implements SensorEventListener
         private boolean validProjection;
         private final float[] sourceCorners = new float[8];
 
-        ProjectedCardLayout(Context context) {}
+        ProjectedCardLayout(Context context) {super(context); }
 
         @Override
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {}
@@ -197,7 +197,7 @@ public class WalletCard2DView extends FrameLayout implements SensorEventListener
     private static final class FaceLayout extends FrameLayout {
         private final Path facePath = new Path();
 
-        FaceLayout(Context context) {}
+        FaceLayout(Context context) {super(context); }
 
         @Override
         protected void onSizeChanged(int w, int h, int oldw, int oldh) {}
@@ -208,14 +208,14 @@ public class WalletCard2DView extends FrameLayout implements SensorEventListener
 
     private final class GradientSurface extends View {
         private float[] style;
-        GradientSurface(Context context) {}
+        GradientSurface(Context context) {super(context); }
         void setTilt(float x, float y) {}
         @Override protected void onDraw(Canvas canvas) {}
     }
 
     private final class CardSurface extends View {
         private boolean hasCardNumber;
-        CardSurface(Context context, int icon, int rightPadding) {}
+        CardSurface(Context context, int icon, int rightPadding) {super(context); }
         void setCardIcon(int icon) {}
         void setHasCardNumber(boolean has) {}
         void setTilt(float x, float y) {}

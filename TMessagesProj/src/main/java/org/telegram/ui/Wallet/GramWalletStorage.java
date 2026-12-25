@@ -395,7 +395,7 @@ public class GramWalletStorage {
     private void invalidate() {}
     private void checkEpoch(long value) throws StorageException { if (value != epoch()) throw new StorageException("STORAGE_CANCELED"); }
     private void deliver(long epoch, Utilities.Callback<String> callback, String error) {}
-    private static class StorageException extends Exception { StorageException(String error) {} }
+    private static class StorageException extends Exception { StorageException(String error) {super(error); } }
     private static String encode(byte[] bytes) { return null; }
     private static byte[] decode(String value) { return null; }
     private static String hex(byte[] bytes) { return null; }

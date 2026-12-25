@@ -115,7 +115,7 @@ public class TransactionCell extends FrameLayout implements Theme.Colorable {
     private boolean incoming;
     private boolean expandedAddress;
 
-    public TransactionCell(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {}
+    public TransactionCell(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {super(context); }
 
     private void setIconColor(IconBackgroundColors colors) {}
 

@@ -877,13 +877,13 @@ public class GramWallet implements GramWalletStreaming.IGramWalletStreamingSubsc
     // Balances are truncated (two decimals from one gram, three below), so the shown amount is never more than what's available.
     public static String formatGramsBalance(long amount, boolean manyZeros) { return null; }
 
-    public static CharSequence formatGramsWithUnit(long amount) { return ""; }
+    public static CharSequence formatGramsWithUnit(long amount) { return null; }
 
-    public static CharSequence formatGramsWithUnit(long amount, boolean manyZeros) { return ""; }
+    public static CharSequence formatGramsWithUnit(long amount, boolean manyZeros) { return null; }
 
     public static CharSequence formatGramsBalanceWithUnit(long amount, boolean manyZeros) { return null; }
 
-    public static CharSequence formatGramsWithUnit(CharSequence formattedAmount) { return ""; }
+    public static CharSequence formatGramsWithUnit(CharSequence formattedAmount) { return null; }
 
     public static CharSequence formatGramCapital(long amount) { return null; }
 

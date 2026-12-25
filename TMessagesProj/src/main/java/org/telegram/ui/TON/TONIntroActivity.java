@@ -243,7 +243,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
             Theme.ResourcesProvider resourcesProvider,
             AmountUtils.Amount requiredAmount,
             Runnable whenPurchased
-        ) {}
+        ) {super(context, null, false, false, false, resourcesProvider); }
 
         @Override
         protected CharSequence getTitle() { return null; }
@@ -268,7 +268,7 @@ public class TONIntroActivity extends GradientHeaderActivity implements Notifica
             public  TextView titleView;
             public  TextView subtitleView;
 
-            public HeaderView(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {}
+            public HeaderView(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {super(context); }
         }
     }
 }

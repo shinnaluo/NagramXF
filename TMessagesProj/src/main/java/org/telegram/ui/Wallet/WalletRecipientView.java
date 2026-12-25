@@ -54,7 +54,7 @@ public class WalletRecipientView extends FrameLayout {
     private String address;
 
     public WalletRecipientView(Context context, Theme.ResourcesProvider resourcesProvider,
-                               Runnable onOpenRecipient, Runnable onAddressCopied) {}
+                               Runnable onOpenRecipient, Runnable onAddressCopied) {super(context); }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {}
@@ -88,7 +88,7 @@ public class WalletRecipientView extends FrameLayout {
         private boolean pendingReveal;
         private ValueAnimator animator;
 
-        AddressView(Context context) {}
+        AddressView(Context context) {super(context); }
 
         void setAddress(String address, boolean restart) {}
 

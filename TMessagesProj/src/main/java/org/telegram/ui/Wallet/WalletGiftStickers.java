@@ -204,11 +204,11 @@ final class WalletGiftStickers extends View {
         wake();
     };
 
-    WalletGiftStickers(WalletActivity fragment, WalletCardComponent card, Host host) {}
+    WalletGiftStickers(WalletActivity fragment, WalletCardComponent card, Host host) {this(fragment, card, host, null); }
 
-    WalletGiftStickers(BaseFragment fragment, WalletCardComponent card, TL_wallet.card profileCard) {}
+    WalletGiftStickers(BaseFragment fragment, WalletCardComponent card, TL_wallet.card profileCard) {this(fragment, card, null, profileCard); }
 
-    private WalletGiftStickers(BaseFragment fragment, WalletCardComponent card, Host host, TL_wallet.card profileCard) {}
+    private WalletGiftStickers(BaseFragment fragment, WalletCardComponent card, Host host, TL_wallet.card profileCard) {super(fragment.getContext()); }
 
     static final class Spring {
         float value, target, velocity, stiffness, damping;

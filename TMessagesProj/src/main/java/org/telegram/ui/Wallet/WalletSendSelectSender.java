@@ -129,7 +129,7 @@ public class WalletSendSelectSender extends UniversalFragment {
     private int keyboardInset;
     private int lastBottom;
 
-    public WalletSendSelectSender() {}
+    public WalletSendSelectSender() {this(null); }
 
     public WalletSendSelectSender(String initialRecipient) {}
 

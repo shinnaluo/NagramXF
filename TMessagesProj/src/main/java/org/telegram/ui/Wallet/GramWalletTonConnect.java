@@ -83,6 +83,8 @@ public class GramWalletTonConnect {
         ConnectRequest(TL_wallet.tonConnectSession session, String json, String manifestUrl, String traceId, String embedded) {}
     }
 
+    public GramWalletTonConnect() {}
+
     public GramWalletTonConnect(GramWallet wallet) {}
 
     private int requestingSessionsReqId = -1;

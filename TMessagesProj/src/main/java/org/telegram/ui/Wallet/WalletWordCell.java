@@ -59,7 +59,7 @@ public class WalletWordCell extends FrameLayout {
 
     private boolean error;
 
-    public WalletWordCell(Context context, int index, boolean showPaste, Theme.ResourcesProvider resourcesProvider) {}
+    public WalletWordCell(Context context, int index, boolean showPaste, Theme.ResourcesProvider resourcesProvider) {super(context); }
 
     @Override
     protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {}
