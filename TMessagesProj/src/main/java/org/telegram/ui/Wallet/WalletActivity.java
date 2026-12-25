@@ -8,12 +8,15 @@
 package org.telegram.ui.Wallet;
 
 import android.content.Context;
+import android.net.Uri;
 import android.view.View;
 
 import org.telegram.messenger.LocaleController;
+import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.R;
 import org.telegram.messenger.Utilities;
-import org.telegram.tgnet.TL_wallet;
+import org.telegram.tgnet.TLRPC;
+import org.telegram.tgnet.tl.TL_wallet;
 import org.telegram.ui.ActionBar.BottomSheet;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Components.UItem;
@@ -21,6 +24,7 @@ import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalFragment;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 
 /**
@@ -120,5 +124,64 @@ public class WalletActivity extends UniversalFragment {
     @Override
     protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
         return false;
+    }
+
+    private static boolean isTelegramHost(String host) {
+        return host != null && ("t.me".equalsIgnoreCase(host) || "telegram.me".equalsIgnoreCase(host) || "telegram.dog".equalsIgnoreCase(host));
+    }
+
+    /** A scanned text as a link; a t.me link without a scheme gets https. */
+    static Uri walletQrUri(String text) {
+        final Uri uri = Uri.parse(text.trim());
+        if (uri.getScheme() == null) {
+            final Uri https = Uri.parse("https://" + text.trim());
+            if (isTelegramHost(https.getHost())) return https;
+        }
+        return uri;
+    }
+
+    /** The wallet links a QR may hold: ton://, tc://, t.me/sendgrams... and t.me/<username>. */
+    static boolean isWalletQrLink(Uri uri) {
+        final String scheme = uri.getScheme();
+        if ("ton".equalsIgnoreCase(scheme) || "tc".equalsIgnoreCase(scheme)) return true;
+        if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme) || !isTelegramHost(uri.getHost())) return false;
+        final List<String> segments = uri.getPathSegments();
+        return segments.size() == 1 && ("sendgrams".equalsIgnoreCase(segments.get(0)) || walletQrUsername(uri) != null);
+    }
+
+    /** The username of a t.me/<username> link, else null. */
+    static String walletQrUsername(Uri uri) {
+        if (!isTelegramHost(uri.getHost())) return null;
+        final List<String> segments = uri.getPathSegments();
+        if (segments.size() != 1) return null;
+        final String username = segments.get(0);
+        if ("sendgrams".equalsIgnoreCase(username) || !username.matches("[a-zA-Z][a-zA-Z0-9_]{3,31}")) return null;
+        return username;
+    }
+
+    /** The user behind a username, or null when it is not a user. */
+    static void resolveWalletQrUser(int account, String username, Utilities.Callback<TLRPC.User> done) {
+        MessagesController.getInstance(account).getUserNameResolver().resolve(username, peerId -> {
+            final TLRPC.User user = peerId != null && peerId > 0 && peerId != Long.MAX_VALUE
+                    ? MessagesController.getInstance(account).getUser(peerId) : null;
+            done.run(user);
+        });
+    }
+
+    public static class TabsView extends android.widget.FrameLayout implements Theme.Colorable {
+
+        public boolean shadowed = false;
+
+        public TabsView(Context context, CharSequence[] tabTitles, Utilities.Callback<Integer> onTabClick) {
+            this(context, tabTitles, onTabClick, null);
+        }
+
+        public TabsView(Context context, CharSequence[] tabTitles, Utilities.Callback<Integer> onTabClick, Theme.ResourcesProvider resourcesProvider) {
+            super(context);
+        }
+
+        @Override
+        public void updateColors() {
+        }
     }
 }
