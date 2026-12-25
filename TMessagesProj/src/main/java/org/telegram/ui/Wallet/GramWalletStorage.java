@@ -91,299 +91,60 @@ public class GramWalletStorage {
     private static final CopyOnWriteArrayList<WeakReference<Runnable>> changeListeners = new CopyOnWriteArrayList<>();
 
     /** The caller must retain the listener strongly for as long as it needs updates. */
-    public static synchronized void addChangeListener(Runnable listener) {
-        boolean found = false;
-        for (WeakReference<Runnable> reference : changeListeners) {
-            Runnable existing = reference.get();
-            if (existing == null) changeListeners.remove(reference);
-            else if (existing == listener) found = true;
-        }
-        if (listener != null && !found) changeListeners.add(new WeakReference<>(listener));
-    }
+    public static synchronized void addChangeListener(Runnable listener) {}
 
-    public static synchronized void removeChangeListener(Runnable listener) {
-        for (WeakReference<Runnable> reference : changeListeners) {
-            Runnable existing = reference.get();
-            if (existing == null || existing == listener) changeListeners.remove(reference);
-        }
-    }
+    public static synchronized void removeChangeListener(Runnable listener) {}
 
-    private static void notifyChanged() {
-        // Always enqueue: listeners must run outside the storage transaction/LOCK.
-        AndroidUtilities.runOnUIThread(() -> {
-            for (WeakReference<Runnable> reference : changeListeners) {
-                Runnable listener = reference.get();
-                if (listener == null) changeListeners.remove(reference);
-                else listener.run();
-            }
-        });
-    }
+    private static void notifyChanged() {}
 
-    private final Context context;
-    private final int currentAccount;
-    private final String address;
-    private final File file;
-    private final String aliasPrefix;
+    private  Context context;
+    private  int currentAccount;
+    private  String address;
+    private  File file;
+    private  String aliasPrefix;
     private volatile Exception lastError;
 
-    public GramWalletStorage(Context context, int currentAccount, String address) {
-        if (context == null || address == null || address.isEmpty()) throw new IllegalArgumentException("context/address");
-        Context app = context.getApplicationContext();
-        this.context = app == null ? context : app;
-        this.currentAccount = currentAccount;
-        this.address = address;
-        String id = digest(address);
-        file = new File(directory(this.context), id + ".json");
-        aliasPrefix = "gramwallet_v2_" + id + "_";
-    }
+    public GramWalletStorage(Context context, int currentAccount, String address) {}
 
-    public String getAddress() { return address; }
+    public String getAddress() { return null; }
 
-    public int getLastUsage() {
-        synchronized (LOCK) {
-            try { return load().lastUsage; } catch (Exception e) { failed(e); return 0; }
-        }
-    }
+    public int getLastUsage() { return 0; }
 
-    public byte[][] getPublicKeys() {
-        synchronized (LOCK) {
-            try {
-                ArrayList<byte[]> keys = new ArrayList<>();
-                for (String key : load().records.keySet()) keys.add(unhex(key));
-                return keys.toArray(new byte[0][]);
-            } catch (Exception e) { failed(e); return new byte[0][]; }
-        }
-    }
+    public byte[][] getPublicKeys() { return null; }
 
-    public boolean containsSecretPhrase(byte[] publicKey) {
-        if (publicKey == null || publicKey.length == 0) return false;
-        synchronized (LOCK) {
-            try { return load().records.containsKey(hex(publicKey)); } catch (Exception e) { failed(e); return false; }
-        }
-    }
+    public boolean containsSecretPhrase(byte[] publicKey) { return false; }
 
-    public boolean isProtectedByFingerprint() {
-        synchronized (LOCK) {
-            try { return load().locked; } catch (Exception e) { failed(e); return true; }
-        }
-    }
+    public boolean isProtectedByFingerprint() { return false; }
 
     /** The void setter/wipe APIs report failures here; their previous committed state survives. */
-    public Exception getLastError() { return lastError; }
+    public Exception getLastError() { return null; }
 
     /**
      * Adds/replaces only this public key. Null error means the persisted candidate decrypted
      * byte-for-byte correctly. Crypto, serialization and IO failures return STORAGE_BROKEN.
      * Invalid input, a different owner, cancellation and unavailable auth have distinct errors.
      */
-    public void init(long userId, byte[] publicKey, SecretPhrase input, Utilities.Callback<String> whenDone) {
-        final SecretPhrase secretPhrase = input == null ? null : input.copy();
-        final String key = publicKey == null ? "" : hex(publicKey);
-        final long epoch = epoch();
-        WORKER.execute(() -> {
-            String error = null;
-            ArrayList<String> created = new ArrayList<>();
-            Map<String, SecretPhrase> verify = new LinkedHashMap<>();
-            try {
-                lastError = null;
-                if (key.isEmpty() || secretPhrase == null || secretPhrase.isEmpty()) throw new StorageException("INVALID_ARGUMENT");
-                Wallet next;
-                synchronized (LOCK) { checkEpoch(epoch); next = load(); }
-                if (!next.records.isEmpty() && next.userId != userId) throw new StorageException("USER_MISMATCH");
-                next.userId = userId;
-                // Migrating the legacy record is part of the same transaction as the new pair.
-                migrate(next, key, verify, created, epoch);
-                next.records.put(key, encrypt(next, key, secretPhrase, created, epoch));
-                verify.put(key, secretPhrase);
-                next.lastUsage = now();
-                synchronized (LOCK) {
-                    checkEpoch(epoch);
-                    persist(next, verify);
-                    cleanup(next);
-                }
-            } catch (Exception e) {
-                failed(e);
-                error = e instanceof StorageException ? e.getMessage() : STORAGE_BROKEN;
-            } finally {
-                if (secretPhrase != null) secretPhrase.close();
-                for (SecretPhrase value : verify.values()) value.close();
-                cleanupUncommitted(created);
-            }
-            final String result = error;
-            deliver(epoch, whenDone, result);
-        });
-    }
+    public void init(long userId, byte[] publicKey, SecretPhrase input, Utilities.Callback<String> whenDone) {}
 
     /** The callback borrows the phrase; it is wiped as soon as the callback returns. */
-    public void getSecretPhrase(byte[] publicKey, Utilities.Callback<SecretPhrase> whenDone) {
-        getSecretPhrase(publicKey, whenDone, true);
-    }
+    public void getSecretPhrase(byte[] publicKey, Utilities.Callback<SecretPhrase> whenDone) {}
 
-    public void getSecretPhrase(byte[] publicKey, Utilities.Callback<SecretPhrase> whenDone, boolean markUsage) {
-        final String key = publicKey == null ? "" : hex(publicKey);
-        final long epoch = epoch();
-        WORKER.execute(() -> {
-            SecretPhrase phrase = null;
-            try {
-                lastError = null;
-                Wallet wallet;
-                synchronized (LOCK) { checkEpoch(epoch); wallet = load(); }
-                if (wallet.records.containsKey(key)) {
-                    phrase = decryptAuthenticated(wallet, key, epoch);
-                    synchronized (LOCK) {
-                        checkEpoch(epoch);
-                        if (markUsage) {
-                            // A usage-write failure must not discard an otherwise readable phrase.
-                            try {
-                                wallet.lastUsage = now();
-                                if (!file.exists()) {
-                                    if (!legacyPrefs().edit().putInt("lastUsageDate", wallet.lastUsage).commit()) throw new IOException("usage write");
-                                    notifyChanged();
-                                } else persist(wallet, new LinkedHashMap<>());
-                            } catch (Exception e) { failed(e); }
-                        }
-                    }
-                }
-            } catch (Exception e) {
-                failed(e);
-                if (phrase != null) phrase.close();
-                phrase = null;
-            }
-            final SecretPhrase result = phrase;
-            AndroidUtilities.runOnUIThread(() -> {
-                SecretPhrase.deliver(result, value -> {
-                    if (whenDone != null) whenDone.run(epoch == epoch() ? value : null);
-                });
-            });
-        });
-    }
+    public void getSecretPhrase(byte[] publicKey, Utilities.Callback<SecretPhrase> whenDone, boolean markUsage) {}
 
-    public void setProtectedByFingerprint(boolean protect) {
-        setProtectedByFingerprint(protect, null);
-    }
+    public void setProtectedByFingerprint(boolean protect) {}
 
     /** Optional completion overload for settings UIs; same error contract as init. */
-    public void setProtectedByFingerprint(boolean protect, Utilities.Callback<String> whenDone) {
-        final long epoch = epoch();
-        WORKER.execute(() -> {
-            String error = null;
-            ArrayList<String> created = new ArrayList<>();
-            Map<String, SecretPhrase> plain = new LinkedHashMap<>();
-            try {
-                lastError = null;
-                Wallet next;
-                synchronized (LOCK) { checkEpoch(epoch); next = load(); }
-                if (next.locked != protect || next.records.isEmpty()) {
-                    if (protect && !deviceHasFingerprint(context)) throw new StorageException("AUTH_UNAVAILABLE");
-                    if (!next.records.isEmpty()) {
-                        // Even disabling an unexpired key requires explicit confirmation.
-                        authenticate(false, epoch);
-                        for (String key : next.records.keySet()) plain.put(key, decryptAuthenticated(next, key, epoch));
-                    }
-                    next.locked = protect;
-                    next.records.clear();
-                    for (Map.Entry<String, SecretPhrase> entry : plain.entrySet()) {
-                        next.records.put(entry.getKey(), encrypt(next, entry.getKey(), entry.getValue(), created, epoch));
-                    }
-                    next.legacy = false;
-                    synchronized (LOCK) {
-                        checkEpoch(epoch);
-                        persist(next, plain);
-                        cleanup(next);
-                    }
-                }
-            } catch (Exception e) {
-                failed(e);
-                error = e instanceof StorageException ? e.getMessage() : STORAGE_BROKEN;
-            } finally {
-                for (SecretPhrase value : plain.values()) value.close();
-                cleanupUncommitted(created);
-            }
-            deliver(epoch, whenDone, error);
-        });
-    }
+    public void setProtectedByFingerprint(boolean protect, Utilities.Callback<String> whenDone) {}
 
-    public void wipeExcept(byte[] publicKey) {
-        final String keep = publicKey == null ? "" : hex(publicKey);
-        synchronized (LOCK) {
-            invalidate();
-            try {
-                lastError = null;
-                Wallet next = load();
-                Iterator<String> keys = next.records.keySet().iterator();
-                while (keys.hasNext()) if (!keys.next().equals(keep)) keys.remove();
-                next.legacy = false;
-                for (JSONObject record : next.records.values()) next.legacy |= record.optBoolean("legacy", false);
-                // Retain legacy prefs/alias only if the surviving record still needs them.
-                persist(next, new LinkedHashMap<>());
-                cleanup(next);
-            } catch (Exception e) { failed(e); }
-        }
-    }
+    public void wipeExcept(byte[] publicKey) {}
 
-    public void wipe() {
-        synchronized (LOCK) {
-            invalidate();
-            try {
-                lastError = null;
-                Wallet empty = new Wallet();
-                empty.locked = deviceHasFingerprint(context);
-                persist(empty, new LinkedHashMap<>());
-                cleanup(empty);
-            } catch (Exception e) { failed(e); }
-        }
-    }
+    public void wipe() {}
 
-    public static void wipeForUser(Context context, int currentAccount, long userId) {
-        if (userId == 0) return;
-        synchronized (LOCK) {
-            for (String address : getWallets(context, userId)) {
-                new GramWalletStorage(context, currentAccount, address).wipe();
-            }
-        }
-    }
+    public static void wipeForUser(Context context, int currentAccount, long userId) {}
 
-    public static boolean deviceHasFingerprint(Context context) {
-        if (context == null || Build.VERSION.SDK_INT < 23) return false;
-        if (SharedConfig.passcodeHash == null || SharedConfig.passcodeHash.length() == 0) return false;
-        try {
-            KeyguardManager manager = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
-            return manager != null && manager.isDeviceSecure();
-        } catch (Exception e) { FileLog.e(e); return false; }
-    }
+    public static boolean deviceHasFingerprint(Context context) { return false; }
 
-    public static ArrayList<String> getWallets(Context context, long userId) {
-        synchronized (LOCK) {
-            ArrayList<String> result = new ArrayList<>();
-            File[] files = directory(context).listFiles();
-            if (files != null) for (File file : files) {
-                if (!file.getName().endsWith(".json")) continue;
-                try {
-                    JSONObject data = readJson(file);
-                    String address = data.getString("address");
-                    GramWalletStorage storage = new GramWalletStorage(context, 0, address);
-                    if (!storage.file.equals(file)) continue;
-                    Wallet wallet = storage.parse(data);
-                    if (wallet.userId == userId && !wallet.records.isEmpty()) result.add(address);
-                } catch (Exception e) { FileLog.e(e); }
-            }
-            File prefsDirectory = new File(context.getApplicationInfo().dataDir, "shared_prefs");
-            File[] legacy = prefsDirectory.listFiles();
-            if (legacy != null) for (File old : legacy) {
-                String name = old.getName();
-                int suffix = name.endsWith(".xml.bak") ? 8 : name.endsWith(".xml") ? 4 : 0;
-                if (!name.startsWith(PREF) || suffix == 0) continue;
-                String address = name.substring(PREF.length(), name.length() - suffix);
-                try {
-                    GramWalletStorage storage = new GramWalletStorage(context, 0, address);
-                    if (storage.file.exists()) continue;
-                    Wallet wallet = storage.load();
-                    if (wallet.userId == userId && !wallet.records.isEmpty() && !result.contains(address)) result.add(address);
-                } catch (Exception e) { FileLog.e(e); }
-            }
-            return result;
-        }
-    }
+    public static ArrayList<String> getWallets(Context context, long userId) { return null; }
 
     static class Wallet {
         long userId;
@@ -602,10 +363,7 @@ public class GramWalletStorage {
         return (SecretKey) key;
     }
 
-    private byte[] aad(Wallet wallet, String publicKey) {
-        return ("GramWallet:2\n" + address + "\n" + wallet.userId + "\n" + publicKey + "\n" + wallet.locked)
-                .getBytes(StandardCharsets.UTF_8);
-    }
+    private byte[] aad(Wallet wallet, String publicKey) { return null; }
 
     private void authenticate(boolean credentialOnly, long epoch) throws Exception {
         synchronized (LOCK) { checkEpoch(epoch); }
@@ -614,50 +372,14 @@ public class GramWalletStorage {
         if (error != null) throw new StorageException(error);
     }
 
-    private static boolean needsAuthentication(Throwable error) {
-        for (Throwable e = error; e != null; e = e.getCause()) {
-            if (e instanceof UserNotAuthenticatedException) return true;
-        }
-        return false;
-    }
+    private static boolean needsAuthentication(Throwable error) { return false; }
 
     /** Delete only unreferenced keys AFTER publishing, so failed writes cannot destroy old data. */
-    private void cleanup(Wallet committed) {
-        try {
-            // Never retire the previous keys until the directory entry for the replacement
-            // is durable. If a filesystem refuses fsync, retain the old keys for recovery.
-            FileDescriptor directory = Os.open(file.getParent(), OsConstants.O_RDONLY, 0);
-            try { Os.fsync(directory); } finally { Os.close(directory); }
-            KeyStore store = keyStore();
-            Enumeration<String> aliases = store.aliases();
-            while (aliases.hasMoreElements()) {
-                String alias = aliases.nextElement();
-                if (alias.startsWith(aliasPrefix) && !references(committed, alias)) store.deleteEntry(alias);
-            }
-            if (!committed.legacy) {
-                // Tombstone/new data already wins even if removing old prefs fails.
-                if (!legacyPrefs().edit().clear().commit()) throw new IOException("legacy cleanup");
-                store.deleteEntry("gramwallet_free_" + address);
-                store.deleteEntry("gramwallet_lock_" + address);
-            }
-        } catch (Exception e) { failed(e); }
-    }
+    private void cleanup(Wallet committed) {}
 
-    private void cleanupUncommitted(ArrayList<String> created) {
-        if (created.isEmpty()) return;
-        synchronized (LOCK) {
-            try {
-                Wallet committed = load();
-                KeyStore store = keyStore();
-                for (String alias : created) if (!references(committed, alias)) store.deleteEntry(alias);
-            } catch (Exception e) { failed(e); }
-        }
-    }
+    private void cleanupUncommitted(ArrayList<String> created) {}
 
-    private static boolean references(Wallet wallet, String alias) {
-        for (JSONObject record : wallet.records.values()) if (alias.equals(record.optString("alias"))) return true;
-        return false;
-    }
+    private static boolean references(Wallet wallet, String alias) { return false; }
 
     private static KeyStore keyStore() throws Exception {
         KeyStore store = KeyStore.getInstance("AndroidKeyStore");
@@ -665,28 +387,18 @@ public class GramWalletStorage {
         return store;
     }
 
-    private SharedPreferences legacyPrefs() { return context.getSharedPreferences(PREF + address, Context.MODE_PRIVATE); }
-    private static File directory(Context context) { return new File(context.getNoBackupFilesDir(), "gramwallets"); }
-    private int now() { return ConnectionsManager.getInstance(currentAccount).getCurrentTime(); }
-    private void failed(Exception e) { lastError = e; FileLog.e(e); }
-    private long epoch() { synchronized (LOCK) { Long value = EPOCHS.get(file.getAbsolutePath()); return value == null ? 0 : value; } }
-    private void invalidate() {
-        EPOCHS.put(file.getAbsolutePath(), epoch() + 1);
-        GramWalletStorageAuth.cancel(file.getAbsolutePath());
-    }
+    private SharedPreferences legacyPrefs() { return null; }
+    private static File directory(Context context) { return null; }
+    private int now() { return 0; }
+    private void failed(Exception e) {}
+    private long epoch() { return 0; }
+    private void invalidate() {}
     private void checkEpoch(long value) throws StorageException { if (value != epoch()) throw new StorageException("STORAGE_CANCELED"); }
-    private void deliver(long epoch, Utilities.Callback<String> callback, String error) {
-        AndroidUtilities.runOnUIThread(() -> { if (callback != null) callback.run(epoch == epoch() ? error : "STORAGE_CANCELED"); });
-    }
-    private static class StorageException extends Exception { StorageException(String error) { super(error); } }
-    private static String encode(byte[] bytes) { return Base64.encodeToString(bytes, Base64.NO_WRAP); }
-    private static byte[] decode(String value) { return Base64.decode(value, Base64.NO_WRAP); }
-    private static String hex(byte[] bytes) {
-        char[] result = new char[bytes.length * 2];
-        char[] digits = "0123456789abcdef".toCharArray();
-        for (int i = 0; i < bytes.length; i++) { result[i * 2] = digits[(bytes[i] & 255) >>> 4]; result[i * 2 + 1] = digits[bytes[i] & 15]; }
-        return new String(result);
-    }
+    private void deliver(long epoch, Utilities.Callback<String> callback, String error) {}
+    private static class StorageException extends Exception { StorageException(String error) {} }
+    private static String encode(byte[] bytes) { return null; }
+    private static byte[] decode(String value) { return null; }
+    private static String hex(byte[] bytes) { return null; }
     private static byte[] unhex(String value) throws IOException {
         if (value == null || value.length() % 2 != 0) throw new IOException("hex length");
         byte[] result = new byte[value.length() / 2];
@@ -697,10 +409,7 @@ public class GramWalletStorage {
         }
         return result;
     }
-    private static String digest(String address) {
-        try { return hex(MessageDigest.getInstance("SHA-256").digest(address.getBytes(StandardCharsets.UTF_8))); }
-        catch (Exception e) { throw new IllegalStateException(e); }
-    }
+    private static String digest(String address) { return null; }
     private static JSONObject readJson(File file) throws Exception { return new JSONObject(new String(readBytes(file), StandardCharsets.UTF_8)); }
     private static byte[] readBytes(File file) throws IOException {
         try (FileInputStream in = new FileInputStream(file); ByteArrayOutputStream out = new ByteArrayOutputStream()) {

@@ -28,104 +28,33 @@ public class NewBottomSheet extends BottomSheetWithRecyclerListView implements T
     private final Paint navigationBarPaint = new Paint();
     private float sheetTop;
 
-    public NewBottomSheet(Context context, ViewGroup container, Theme.ResourcesProvider resourcesProvider) {
-        super(context, null, true, false, false, resourcesProvider);
+    public NewBottomSheet(Context context, ViewGroup container, Theme.ResourcesProvider resourcesProvider) {}
 
-        this.topPadding = 0.1f;
-        this.container = container;
-
-        recyclerListView.setPadding(backgroundPaddingLeft, 0, backgroundPaddingLeft, 0);
-
-        updateColors();
-
-        adapter.update(false);
-    }
-
-    protected int getSheetBackgroundColor() {
-        return getThemedColor(Theme.key_windowBackgroundGray);
-    }
+    protected int getSheetBackgroundColor() { return 0; }
 
     @Override
-    public void updateColors() {
-        final int color = getSheetBackgroundColor();
-        navigationBarPaint.setColor(color);
-        setBackgroundColor(color);
-        fixNavigationBar(color);
-        if (this.container != null) {
-            this.container.invalidate();
-        }
-    }
+    public void updateColors() {}
     @Override
-    public void addColorKeys(HashSet<Integer> colors) {
-        colors.add(Theme.key_windowBackgroundGray);
-    }
+    public void addColorKeys(HashSet<Integer> colors) {}
 
     @Override
-    public void onSheetTop(float top) {
-        super.onSheetTop(top);
-        sheetTop = top;
-        if (topBulletinContainer != null) {
-            final float sheetTop = containerView.getY() + top + backgroundPaddingTop;
-            final float minBottom = AndroidUtilities.statusBarHeight + dp(56) + topBulletinContainer.getHeight();
-            topBulletinContainer.setTranslationY(Math.max(sheetTop, minBottom) - topBulletinContainer.getBottom());
-        }
-    }
+    public void onSheetTop(float top) {}
 
     @Override
-    protected void mainContainerDispatchDraw(Canvas canvas) {
-        final float bottom = getContainer().getHeight();
-        final float top = Math.max(bottom - AndroidUtilities.navigationBarHeight,
-                containerView.getY() + sheetTop + backgroundPaddingTop);
-        if (top >= bottom) {
-            return;
-        }
-        // only under the sheet: in landscape it is narrower than the screen
-        final boolean narrow = containerView.getWidth() < getContainer().getWidth();
-        final float left = narrow ? containerView.getX() + backgroundPaddingLeft : 0;
-        final float right = narrow ? containerView.getX() + containerView.getWidth() - backgroundPaddingLeft : getContainer().getWidth();
-        canvas.drawRect(
-                left,
-                top,
-                right,
-                bottom,
-                navigationBarPaint
-        );
-    }
+    protected void mainContainerDispatchDraw(Canvas canvas) {}
 
     @Override
-    public void setOverlayNavBarColor(int color) {
-        super.setOverlayNavBarColor(color);
-        // The sheet draws this background so it can follow the opening and closing animations.
-        AndroidUtilities.setNavigationBarColor(this, Color.TRANSPARENT, false);
-    }
+    public void setOverlayNavBarColor(int color) {}
 
     @Override
-    public void show() {
-        if (getWindow() != null) {
-            AndroidUtilities.enableEdgeToEdge(getWindow());
-        }
-        super.show();
-
-        final int color = getSheetBackgroundColor();
-        setOverlayNavBarColor(color);
-        AndroidUtilities.setLightNavigationBar(this, AndroidUtilities.computePerceivedBrightness(color) > .721f);
-        if (getWindow() != null) {
-            getWindow().getDecorView().requestApplyInsets();
-        }
-    }
+    public void show() {}
 
     @Override
-    protected CharSequence getTitle() {
-        return title;
-    }
+    protected CharSequence getTitle() { return null; }
 
     @Override
-    protected RecyclerListView.SelectionAdapter createAdapter(RecyclerListView listView) {
-        return adapter = new UniversalAdapter(listView, getContext(), currentAccount, 0, true, this::fillItems, resourcesProvider);
-    }
+    protected RecyclerListView.SelectionAdapter createAdapter(RecyclerListView listView) { return null; }
 
-    private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        items.add(UItem.asCustom(container));
-    }
+    private void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {}
 
 }

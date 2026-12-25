@@ -34,38 +34,17 @@ import java.util.Locale;
  */
 public class WalletActivity extends UniversalFragment {
 
-    public WalletActivity() {
-        super();
-    }
+    public WalletActivity() {}
 
-    private static BottomSheet.Builder noticeBuilder(Context context) {
-        final BottomSheet.Builder builder = new BottomSheet.Builder(context);
-        builder.setTitle(LocaleController.getString(R.string.LiteWalletRemoved));
-        builder.setItems(new CharSequence[]{LocaleController.getString(R.string.OK)}, (dialog, which) -> dialog.dismiss());
-        return builder;
-    }
+    private static BottomSheet.Builder noticeBuilder(Context context) { return null; }
 
-    private static void showNotice(Context context) {
-        if (context == null) {
-            return;
-        }
-        noticeBuilder(context).show();
-    }
+    private static void showNotice(Context context) {}
 
-    public static void openWalletQRAlert(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {
-        showNotice(context);
-    }
+    public static void openWalletQRAlert(Context context, int currentAccount, Theme.ResourcesProvider resourcesProvider) {}
 
-    public static void openWalletQRAlert(Context context, int currentAccount, String address, boolean own, Runnable onSendMoney, Theme.ResourcesProvider resourcesProvider) {
-        showNotice(context);
-    }
+    public static void openWalletQRAlert(Context context, int currentAccount, String address, boolean own, Runnable onSendMoney, Theme.ResourcesProvider resourcesProvider) {}
 
-    public static BottomSheet openWalletFirstGramsAlert(Context context, int currentAccount, Theme.ResourcesProvider resourceProvider) {
-        if (context == null) {
-            return null;
-        }
-        return noticeBuilder(context).create();
-    }
+    public static BottomSheet openWalletFirstGramsAlert(Context context, int currentAccount, Theme.ResourcesProvider resourceProvider) { return null; }
 
     public static void openTransactionSheet(
             Context context,
@@ -74,9 +53,7 @@ public class WalletActivity extends UniversalFragment {
             Utilities.Callback3<String, Boolean, Utilities.Callback<String>> onSend,
             Utilities.Callback2<String, Boolean> onDismiss,
             Theme.ResourcesProvider resourceProvider
-    ) {
-        openTransactionSheet(context, currentAccount, initialTransaction, onSend, onDismiss, null, null, resourceProvider);
-    }
+    ) {}
 
     public static void openTransactionSheet(
             Context context,
@@ -87,113 +64,55 @@ public class WalletActivity extends UniversalFragment {
             byte[] commentRecipientPublicKey,
             Runnable openWallet,
             Theme.ResourcesProvider resourceProvider
-    ) {
-        showNotice(context);
-        if (onDismiss != null) {
-            onDismiss.run(null, false);
-        }
-    }
+    ) {}
 
-    public static CharSequence formatTransactionFee(int currentAccount, long nanotons, Theme.ResourcesProvider resourceProvider) {
-        return String.format(Locale.US, "%.2f GRAM", nanotons / 1_000_000_000.0);
-    }
+    public static CharSequence formatTransactionFee(int currentAccount, long nanotons, Theme.ResourcesProvider resourceProvider) { return null; }
 
-    public void showCollectibles() {
-        showNotice(getContext());
-    }
+    public void showCollectibles() {}
 
-    void prepareSendLanding(TL_wallet.walletTransaction transaction) {
-        showTransactions();
-    }
+    void prepareSendLanding(TL_wallet.walletTransaction transaction) {}
 
-    TransactionCell findSendLanding(TL_wallet.walletTransaction transaction) {
-        return null;
-    }
+    TransactionCell findSendLanding(TL_wallet.walletTransaction transaction) { return null; }
 
-    public void showTransactions() {
-        showNotice(getContext());
-    }
+    public void showTransactions() {}
 
-    void openWalletCollectible(TL_wallet.nftItem nft) {
-        showNotice(getContext());
-    }
+    void openWalletCollectible(TL_wallet.nftItem nft) {}
 
     @Override
-    protected CharSequence getTitle() {
-        return LocaleController.getString(R.string.WalletTitle);
-    }
+    protected CharSequence getTitle() { return null; }
 
     @Override
-    protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {
-        items.add(UItem.asHeader(LocaleController.getString(R.string.LiteWalletRemoved)));
-        items.add(UItem.asShadow(null));
-    }
+    protected void fillItems(ArrayList<UItem> items, UniversalAdapter adapter) {}
 
     @Override
-    protected void onClick(UItem item, View view, int position, float x, float y) {
-    }
+    protected void onClick(UItem item, View view, int position, float x, float y) {}
 
     @Override
-    protected boolean onLongClick(UItem item, View view, int position, float x, float y) {
-        return false;
-    }
+    protected boolean onLongClick(UItem item, View view, int position, float x, float y) { return false; }
 
-    private static boolean isTelegramHost(String host) {
-        return host != null && ("t.me".equalsIgnoreCase(host) || "telegram.me".equalsIgnoreCase(host) || "telegram.dog".equalsIgnoreCase(host));
-    }
+    private static boolean isTelegramHost(String host) { return false; }
 
     /** A scanned text as a link; a t.me link without a scheme gets https. */
-    static Uri walletQrUri(String text) {
-        final Uri uri = Uri.parse(text.trim());
-        if (uri.getScheme() == null) {
-            final Uri https = Uri.parse("https://" + text.trim());
-            if (isTelegramHost(https.getHost())) return https;
-        }
-        return uri;
-    }
+    static Uri walletQrUri(String text) { return null; }
 
     /** The wallet links a QR may hold: ton://, tc://, t.me/sendgrams... and t.me/<username>. */
-    static boolean isWalletQrLink(Uri uri) {
-        final String scheme = uri.getScheme();
-        if ("ton".equalsIgnoreCase(scheme) || "tc".equalsIgnoreCase(scheme)) return true;
-        if (!"https".equalsIgnoreCase(scheme) && !"http".equalsIgnoreCase(scheme) || !isTelegramHost(uri.getHost())) return false;
-        final List<String> segments = uri.getPathSegments();
-        return segments.size() == 1 && ("sendgrams".equalsIgnoreCase(segments.get(0)) || walletQrUsername(uri) != null);
-    }
+    static boolean isWalletQrLink(Uri uri) { return false; }
 
     /** The username of a t.me/<username> link, else null. */
-    static String walletQrUsername(Uri uri) {
-        if (!isTelegramHost(uri.getHost())) return null;
-        final List<String> segments = uri.getPathSegments();
-        if (segments.size() != 1) return null;
-        final String username = segments.get(0);
-        if ("sendgrams".equalsIgnoreCase(username) || !username.matches("[a-zA-Z][a-zA-Z0-9_]{3,31}")) return null;
-        return username;
-    }
+    static String walletQrUsername(Uri uri) { return null; }
 
     /** The user behind a username, or null when it is not a user. */
-    static void resolveWalletQrUser(int account, String username, Utilities.Callback<TLRPC.User> done) {
-        MessagesController.getInstance(account).getUserNameResolver().resolve(username, peerId -> {
-            final TLRPC.User user = peerId != null && peerId > 0 && peerId != Long.MAX_VALUE
-                    ? MessagesController.getInstance(account).getUser(peerId) : null;
-            done.run(user);
-        });
-    }
+    static void resolveWalletQrUser(int account, String username, Utilities.Callback<TLRPC.User> done) {}
 
     public static class TabsView extends android.widget.FrameLayout implements Theme.Colorable {
 
         public boolean shadowed = false;
 
-        public TabsView(Context context, CharSequence[] tabTitles, Utilities.Callback<Integer> onTabClick) {
-            this(context, tabTitles, onTabClick, null);
-        }
+        public TabsView(Context context, CharSequence[] tabTitles, Utilities.Callback<Integer> onTabClick) {}
 
-        public TabsView(Context context, CharSequence[] tabTitles, Utilities.Callback<Integer> onTabClick, Theme.ResourcesProvider resourcesProvider) {
-            super(context);
-        }
+        public TabsView(Context context, CharSequence[] tabTitles, Utilities.Callback<Integer> onTabClick, Theme.ResourcesProvider resourcesProvider) {}
 
         @Override
-        public void updateColors() {
-        }
+        public void updateColors() {}
     }
 }

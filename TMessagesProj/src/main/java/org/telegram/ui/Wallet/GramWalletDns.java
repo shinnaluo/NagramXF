@@ -15,30 +15,11 @@ import org.telegram.tgnet.tl.TL_toncenter;
 import java.util.Locale;
 
 final class GramWalletDns {
-    private GramWalletDns() { }
+    private GramWalletDns() {}
 
-    static String normalizeDomain(String value) {
-        if (value == null || value.length() > 126) return null;
-        final String domain = value.toLowerCase(Locale.ROOT);
-        return domain.matches("[a-z0-9_-]+(?:\\.[a-z0-9_-]+)*\\.ton") ? domain : null;
-    }
+    static String normalizeDomain(String value) { return null; }
 
-    static int resolve(int account, String domain, Utilities.Callback<String> callback) {
-        final TL_toncenter.performApiRequest request = new TL_toncenter.performApiRequest();
-        request.endpoint = "/api/v3/dns/records";
-        request.query = "domain=" + Uri.encode(domain) + "&limit=2";
-        return ConnectionsManager.getInstance(account).sendRequestTyped(request, AndroidUtilities::runOnUIThread, (response, error) -> {
-            String address = null;
-            if (error == null && response != null && response.response != null) {
-                try {
-                    address = parseWalletAddress(domain, new JSONObject(response.response.data));
-                } catch (JSONException e) {
-                    FileLog.e(e);
-                }
-            }
-            callback.run(address);
-        }, MessagesController.getInstance(account).webFileDatacenterId, 0);
-    }
+    static int resolve(int account, String domain, Utilities.Callback<String> callback) { return 0; }
 
     static String parseWalletAddress(String domain, JSONObject response) throws JSONException {
         final JSONArray records = response.optJSONArray("records");

@@ -64,37 +64,14 @@ public final class GramWalletStorageAuth {
         }
     }
 
-    static void cancel(String walletId) {
-        AndroidUtilities.runOnUIThread(() -> {
-            if (active != null && walletId.equals(active.walletId)) {
-                active.finish("STORAGE_CANCELED");
-                active.stopBiometrics();
-            }
-        });
-    }
+    static void cancel(String walletId) {}
 
     /** Called by LaunchActivity before dispatching activity results to its screens. */
-    public static boolean onActivityResult(Activity activity, int requestCode, int resultCode) {
-        if (requestCode < CREDENTIAL_FIRST || requestCode > CREDENTIAL_LAST) return false;
-        if (active != null && active.activity == activity && active.credentialStarted && active.credentialCode == requestCode) {
-            active.finish(resultCode == Activity.RESULT_OK ? null : "AUTH_CANCELED");
-        }
-        return true;
-    }
+    public static boolean onActivityResult(Activity activity, int requestCode, int resultCode) { return false; }
 
-    public static void onActivityStopped(Activity activity) {
-        if (active != null && active.activity == activity && Build.VERSION.SDK_INT < 30 && !active.credentialStarted) {
-            active.finish("AUTH_CANCELED");
-            active.stopBiometrics();
-        }
-    }
+    public static void onActivityStopped(Activity activity) {}
 
-    public static void onActivityDestroyed(Activity activity) {
-        if (active != null && active.activity == activity) {
-            active.finish("AUTH_CANCELED");
-            active.stopBiometrics();
-        }
-    }
+    public static void onActivityDestroyed(Activity activity) {}
 
     private static final class Request {
         final CountDownLatch latch = new CountDownLatch(1);
@@ -107,95 +84,24 @@ public final class GramWalletStorageAuth {
         CancellationSignal cancellation;
         AlertDialog fingerprintDialog;
 
-        void finish(String error) {
-            if (latch.getCount() == 0) return;
-            this.error = error;
-            latch.countDown();
-        }
+        void finish(String error) {}
 
-        void start(boolean credentialOnly) {
-            try {
-                if (credentialOnly) credentials();
-                else if (Build.VERSION.SDK_INT >= 30) modernBiometrics();
-                else fingerprints();
-            } catch (Exception e) { FileLog.e(e); credentials(); }
-        }
+        void start(boolean credentialOnly) {}
 
         @androidx.annotation.RequiresApi(30)
-        private void modernBiometrics() {
-            cancellation = new CancellationSignal();
-            new android.hardware.biometrics.BiometricPrompt.Builder(activity)
-                    .setTitle(LocaleController.getString(R.string.WalletUnlock))
-                    .setAllowedAuthenticators(android.hardware.biometrics.BiometricManager.Authenticators.BIOMETRIC_STRONG
-                            | android.hardware.biometrics.BiometricManager.Authenticators.DEVICE_CREDENTIAL)
-                    .build().authenticate(cancellation, activity.getMainExecutor(),
-                            new android.hardware.biometrics.BiometricPrompt.AuthenticationCallback() {
-                                @Override public void onAuthenticationSucceeded(android.hardware.biometrics.BiometricPrompt.AuthenticationResult result) { finish(null); }
-                                @Override public void onAuthenticationError(int code, CharSequence message) {
-                                    if (!waiting() || credentialStarted) return;
-                                    if (code == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED
-                                            || code == android.hardware.biometrics.BiometricPrompt.BIOMETRIC_ERROR_CANCELED) finish("AUTH_CANCELED");
-                                    else credentials();
-                                }
-                            });
-        }
+        private void modernBiometrics() {}
 
         // On M-Q, own the FingerprintManager callback rather than sharing AndroidX 1.1.0's
         // activity ViewModel with BotBiometry. No Cipher crosses the framework/OEM boundary.
         @SuppressWarnings("deprecation")
-        private void fingerprints() {
-            FingerprintManager manager = (FingerprintManager) activity.getSystemService(Context.FINGERPRINT_SERVICE);
-            if (manager == null || !manager.isHardwareDetected() || !manager.hasEnrolledFingerprints()) {
-                credentials();
-                return;
-            }
-            cancellation = new CancellationSignal();
-            fingerprintDialog = new AlertDialog.Builder(activity)
-                    .setTitle(LocaleController.getString(R.string.WalletUnlock))
-                    .setMessage(LocaleController.getString(R.string.WalletTouchFingerprint))
-                    .setNegativeButton(LocaleController.getString(R.string.Cancel), (dialog, which) -> finish("AUTH_CANCELED"))
-                    .setPositiveButton(LocaleController.getString(R.string.WalletUseDevicePasscode), (dialog, which) -> credentials())
-                    .setOnCancelListener(dialog -> finish("AUTH_CANCELED"))
-                    .show();
-            manager.authenticate(null, cancellation, 0, new FingerprintManager.AuthenticationCallback() {
-                @Override public void onAuthenticationSucceeded(FingerprintManager.AuthenticationResult result) { if (!credentialStarted) finish(null); }
-                @Override public void onAuthenticationFailed() {
-                    if (waiting() && fingerprintDialog != null) fingerprintDialog.setMessage(LocaleController.getString(R.string.WalletFingerprintRetry));
-                }
-                @Override public void onAuthenticationHelp(int code, CharSequence message) {
-                    if (waiting() && fingerprintDialog != null) fingerprintDialog.setMessage(message);
-                }
-                @Override public void onAuthenticationError(int code, CharSequence message) {
-                    if (!waiting() || credentialStarted) return;
-                    if (code == FingerprintManager.FINGERPRINT_ERROR_CANCELED) finish("AUTH_CANCELED");
-                    else credentials();
-                }
-            }, new Handler(Looper.getMainLooper()));
-        }
+        private void fingerprints() {}
 
-        private boolean waiting() { return !expired && latch.getCount() != 0; }
+        private boolean waiting() { return false; }
 
         @SuppressWarnings("deprecation")
-        private void credentials() {
-            if (credentialStarted || !waiting()) return;
-            credentialStarted = true;
-            stopBiometrics();
-            try {
-                KeyguardManager manager = (KeyguardManager) activity.getSystemService(Context.KEYGUARD_SERVICE);
-                Intent intent = manager == null ? null : manager.createConfirmDeviceCredentialIntent(
-                        LocaleController.getString(R.string.WalletUnlock), null);
-                if (intent == null) { finish("AUTH_UNAVAILABLE"); return; }
-                credentialCode = nextCredentialCode++;
-                if (nextCredentialCode > CREDENTIAL_LAST) nextCredentialCode = CREDENTIAL_FIRST;
-                activity.startActivityForResult(intent, credentialCode);
-            } catch (Exception e) { FileLog.e(e); finish("AUTH_UNAVAILABLE"); }
-        }
+        private void credentials() {}
 
-        private void stopBiometrics() {
-            try { if (cancellation != null) cancellation.cancel(); } catch (Exception e) { FileLog.e(e); }
-            try { if (fingerprintDialog != null) fingerprintDialog.dismiss(); } catch (Exception e) { FileLog.e(e); }
-            fingerprintDialog = null;
-        }
+        private void stopBiometrics() {}
 
     }
 }
