@@ -1830,7 +1830,7 @@ public class ProfileGiftsContainer extends FrameLayout implements NotificationCe
     }
 
     public int getGiftsCount() {
-        if (NaConfig.INSTANCE.getDisableGifts().Bool()) {
+        if (true) {
             return 0;
         }
         final Page page = getCurrentPage();

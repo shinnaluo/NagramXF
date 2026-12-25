@@ -518,7 +518,7 @@ object NaConfig {
             "DisableGifts",
             disableTrendingFlags,
             16,
-            false
+            true
         )
     val disableTrendingFeaturedStickersGroup =
         ConfigItemKeyLinkedGroup(
