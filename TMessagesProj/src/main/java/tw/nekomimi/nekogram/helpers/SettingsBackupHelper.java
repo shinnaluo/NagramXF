@@ -652,6 +652,20 @@ public final class SettingsBackupHelper {
         return key.substring(0, run[0]) + mapped + key.substring(run[1]);
     }
 
+    /** Stable file name for settings backups: <prefix>_yyyyMMdd_HHmmss.json */
+    public static String makeBackupFileName(String prefix) {
+        return prefix + "_" + new java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.US).format(new Date()) + ".json";
+    }
+
+    /** True for both the legacy "<date>.nekox-settings.json" and the current "nekox-settings_<date>.json". */
+    public static boolean isSettingsBackupFileName(String name) {
+        if (name == null) {
+            return false;
+        }
+        final String lower = name.toLowerCase();
+        return lower.endsWith(".nekox-settings.json") || lower.startsWith("nekox-settings_") && lower.endsWith(".json");
+    }
+
     public static void backupSettings(Context context, Theme.ResourcesProvider resourceProvider) {
         if (context == null) return;
 
@@ -676,7 +690,7 @@ public final class SettingsBackupHelper {
         builder.setPositiveButton(getString(R.string.ExportTheme), (dialog, which) -> {
             boolean includeApiKeys = checkBoxCell.isChecked();
             try {
-                File cacheFile = new File(AndroidUtilities.getCacheDir(), new Date().toLocaleString() + ".nekox-settings.json");
+                File cacheFile = new File(AndroidUtilities.getCacheDir(), makeBackupFileName("nekox-settings"));
                 FileUtil.writeUtf8String(SettingsBackupHelper.backupSettingsJson(false, 4, includeApiKeys), cacheFile);
                 ShareUtil.shareFile(context, cacheFile);
             } catch (Exception e) {
