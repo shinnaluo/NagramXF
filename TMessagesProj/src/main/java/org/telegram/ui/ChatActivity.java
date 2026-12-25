@@ -208,6 +208,7 @@ import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.ImageReceiver;
 import org.telegram.messenger.LanguageDetector;
 import org.telegram.messenger.LiteMode;
+import org.telegram.messenger.LitePerf;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.LocationController;
 import org.telegram.messenger.MediaController;
@@ -4108,6 +4109,19 @@ public class ChatActivity extends BaseFragment implements
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
         super.onFragmentDestroy();
+        // lite: a scrolled chat leaves decoded bitmaps and lottie frames behind; drop them here so the
+        // dialogs list does not keep piling garbage up until the next process restart
+        try {
+            final Runtime rt = Runtime.getRuntime();
+            final long max = rt.maxMemory();
+            final long used = rt.totalMemory() - rt.freeMemory();
+            LitePerf.mark("chat_destroy " + (used / (1024 * 1024)) + "MB");
+            if (max > 0 && used * 100 / max >= 45) {
+                ImageLoader.getInstance().clearMemory();
+                Runtime.getRuntime().gc();
+            }
+        } catch (Throwable ignore) {
+        }
         AndroidUtilities.cancelRunOnUIThread(loadNextNewerFeedPage);
         AndroidUtilities.cancelRunOnUIThread(retryFailedFeedLoad);
         if (feedIntegration != null) {

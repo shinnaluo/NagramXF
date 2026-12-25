@@ -357,6 +357,9 @@ public class ApplicationLoader extends Application {
             return;
         }
 
+        // lite: record main thread stalls and heap use so slow downs can be read back from disk
+        LitePerf.start();
+
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
 
