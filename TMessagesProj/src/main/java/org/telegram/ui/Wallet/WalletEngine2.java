@@ -590,7 +590,7 @@ public class WalletEngine2 implements AutoCloseable {
         @Keep
         private static class HostException extends RuntimeException {
             // Matches wallet-engine's StatuslessHostErrorKind.
-            @Keep final int kind;
+            @Keep int kind;
 
             HostException(int kind) {super("Wallet provider request failed"); }
         }
