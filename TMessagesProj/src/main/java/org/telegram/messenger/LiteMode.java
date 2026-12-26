@@ -402,7 +402,10 @@ public class LiteMode {
     }
 
     private static void onFlagsUpdate(int oldValue, int newValue) {
-        int changedFlags = ~oldValue & newValue;
+        // difference in both directions: applying the power saver clears every flag, and
+        // ~old & new would be 0 there, so running emoji/background listeners were never told
+        // to stop while the battery is low
+        final int changedFlags = oldValue ^ newValue;
         if ((changedFlags & FLAGS_ANIMATED_EMOJI) > 0) {
             AnimatedEmojiDrawable.updateAll();
         }

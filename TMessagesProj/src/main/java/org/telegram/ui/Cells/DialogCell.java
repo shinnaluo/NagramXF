@@ -223,6 +223,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public boolean isSavedDialogCell;
     public DialogCellTags tags;
 
+    private StoriesUtilities.AvatarStoryParams groupAvatarStoryParams;
     public final StoriesUtilities.AvatarStoryParams storyParams = new StoriesUtilities.AvatarStoryParams(false) {
         @Override
         public boolean isAvatarClickable(long dialogId, TLRPC.Chat chat, TLRPC.User user) {
@@ -578,6 +579,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     public ImageReceiver avatarImage = new ImageReceiver(this);
     public ImageReceiver avatarGroupSenderImage = new ImageReceiver(this);
+    /** result of the last bind's preview lookup: the per-frame draw path only needs the boolean */
+    private boolean previewHasSenderAvatar;
     private PhotoBubbleClip bubbleClip;
     private AvatarDrawable avatarDrawable = new AvatarDrawable();
     private AvatarDrawable avatarGroupSenderDrawable = new AvatarDrawable();
@@ -3915,6 +3918,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     private void tryToUpdateCurrentPreview() {
         Object currentPreviewData = handleCurrentPreviewData();
+        // the draw path only asks "is there a sender avatar", so resolve it once per bind instead of every frame
+        previewHasSenderAvatar = currentPreviewData != null;
         if (currentPreviewData == null) {
             avatarGroupSenderImage.clearImage();
             return;
@@ -4862,7 +4867,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
             Layout layoutToCheck = SharedConfig.useThreeLinesLayout ? messageNameLayout : messageLayout;
             boolean isTextRtl = layoutToCheck != null && layoutToCheck.getParagraphDirection(0) == Layout.DIR_RIGHT_TO_LEFT;
-            if (handleCurrentPreviewData() != null && avatarGroupSenderImage.hasImageSet() && !useForceThreeLines && (!LocaleController.isRTL || !isTextRtl)) {
+            if (drawAvatar && previewHasSenderAvatar && avatarGroupSenderImage.hasImageSet() && !useForceThreeLines && (!LocaleController.isRTL || !isTextRtl)) {
                 int cTop;
                 int cLeft;
                 int showUserIconsW = dp(18) + dp(4);
@@ -4877,11 +4882,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     cLeft = messageLeft - showUserIconsW;
                 }
 
-                StoriesUtilities.AvatarStoryParams params = new StoriesUtilities.AvatarStoryParams(false);
+                // reversed once per cell instead of two fresh objects per frame while scrolling
+                if (groupAvatarStoryParams == null) {
+                    groupAvatarStoryParams = new StoriesUtilities.AvatarStoryParams(false);
+                }
+                final StoriesUtilities.AvatarStoryParams params = groupAvatarStoryParams;
                 params.drawSegments = false;
                 params.animate = false;
                 params.isDrawingMiniUserProfile = true;
-                params.originalAvatarRect = new RectF(cLeft, cTop, cLeft + dp(18), cTop + dp(18));
+                params.originalAvatarRect.set(cLeft, cTop, cLeft + dp(18), cTop + dp(18));
 
                 boolean animateAvatar = updateHelper.typingProgres > 0 && (!SharedConfig.useThreeLinesLayout || hasTags());
                 if (animateAvatar) {

@@ -470,7 +470,7 @@ public class StoriesController {
         MessagesController.getInstance(currentAccount).putChats(storiesResponse.chats, fromCache);
 
         final int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
-        preloadPeerBudget = MAX_PRELOAD_PEERS;
+        resetPreloadBudget();
         for (int i = 0; i < storiesResponse.peer_stories.size(); i++) {
             TL_stories.PeerStories userStories = storiesResponse.peer_stories.get(i);
             final long dialogId = DialogObject.getPeerDialogId(userStories.peer);
@@ -603,6 +603,11 @@ public class StoriesController {
     // how many peers we are willing to prefetch per list refresh
     private static final int MAX_PRELOAD_PEERS = 12;
     private int preloadPeerBudget = MAX_PRELOAD_PEERS;
+
+    /** the visible stories row refreshes its previews on resume: let it prefetch again */
+    public void resetPreloadBudget() {
+        preloadPeerBudget = MAX_PRELOAD_PEERS;
+    }
 
     private static boolean isFullyCached(int currentAccount, TLRPC.Document document) {
         String name = FileLoader.getAttachFileName(document);
@@ -798,6 +803,9 @@ public class StoriesController {
             TLRPC.User user = MessagesController.getInstance(currentAccount).getUser(dialogId);
             applyToList(stories);
             if (user != null && !user.stories_hidden) {
+                if (preloadPeerBudget <= 0) {
+                    preloadPeerBudget = 1;
+                }
                 preloadUserStories(stories);
             }
         }

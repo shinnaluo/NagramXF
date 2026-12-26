@@ -4,12 +4,6 @@ import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.LinearGradient;
-import android.graphics.Matrix;
-import android.graphics.Paint;
-import android.graphics.PorterDuff;
-import android.graphics.PorterDuffXfermode;
-import android.graphics.Shader;
 import android.text.Layout;
 import android.text.SpannableStringBuilder;
 import android.text.StaticLayout;
@@ -197,21 +191,8 @@ public class DialogCellTags {
         return tags.isEmpty();
     }
 
-    public void clear() {
-
-    }
-
-//    private final static Paint ellipsizePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-//    private final static LinearGradient ellipsizeGradient;
-//    private final static Matrix ellipsizeMatrix = new Matrix();
-//    static {
-//        ellipsizePaint.setShader(ellipsizeGradient = new LinearGradient(0, 0, dp(12), 0, new int[]{0, 0xffffffff}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-//        ellipsizePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
-//    }
-
     public void draw(Canvas canvas, int width) {
         canvas.clipRect(0, 0, width, dp(Tag.heightDp));
-        AndroidUtilities.rectTmp.set(0, 0, width, dp(Tag.heightDp));
         // opaque saveLayer would allocate a whole offscreen layer for every row on every frame
         canvas.save();
         if (LocaleController.isRTL) {
@@ -246,19 +227,6 @@ public class DialogCellTags {
                 canvas.translate(moreTags.width + dp(4), 0);
             }
         }
-//        canvas.restore();
-//        canvas.save();
-//        ellipsizeMatrix.reset();
-//        if (LocaleController.isRTL) {
-//            ellipsizeMatrix.postTranslate(0, 0);
-//            ellipsizeMatrix.postScale(-1, 1f);
-//            ellipsizeMatrix.postTranslate(dp(12), 0);
-//        } else {
-//            ellipsizeMatrix.postTranslate(width - dp(12), 0);
-//        }
-//        ellipsizeGradient.setLocalMatrix(ellipsizeMatrix);
-//        canvas.drawRect(0, 0, width, dp(Tag.heightDp), ellipsizePaint);
-//        canvas.restore();
         canvas.restore();
     }
 

@@ -9660,6 +9660,36 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         return false;
     }
 
+    /** unread dialogs of the page in front, in the order the page lists them */
+    private ArrayList<TLRPC.Dialog> collectUnreadDialogsInCurrentPage() {
+        final ArrayList<TLRPC.Dialog> result = new ArrayList<>();
+        if (viewPages == null || viewPages.length == 0 || viewPages[0] == null) {
+            return result;
+        }
+        final ViewPage page = viewPages[0];
+        final MessagesController.DialogFilter pageFilter = getPageFilter(page);
+        final ArrayList<TLRPC.Dialog> source = page.dialogsType == DIALOGS_TYPE_DEFAULT
+                ? getMessagesController().getDialogs(folderId)
+                : getMessagesController().getAllDialogs();
+        if (source == null) {
+            return result;
+        }
+        for (int i = 0; i < source.size(); i++) {
+            final TLRPC.Dialog dialog = source.get(i);
+            if (dialog == null || dialog instanceof TLRPC.TL_dialogFolder) {
+                continue;
+            }
+            if (dialog.unread_count <= 0 && !dialog.unread_mark) {
+                continue;
+            }
+            if (pageFilter != null && !pageFilter.includesDialog(getAccountInstance(), dialog.id)) {
+                continue;
+            }
+            result.add(dialog);
+        }
+        return result;
+    }
+
     private MessagesController.DialogFilter getPageFilter(ViewPage page) {
         if (page != null && (page.dialogsType == DIALOGS_TYPE_FOLDER1 || page.dialogsType == DIALOGS_TYPE_FOLDER2)) {
             return getMessagesController().selectedDialogFilter[page.dialogsType == DIALOGS_TYPE_FOLDER2 ? 1 : 0];
@@ -14284,6 +14314,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             io.show();
             io.setTranslationY(-dp(64));
             return;
+        }
+
+        // one tap to read everything in the folder this page currently shows
+        final ArrayList<TLRPC.Dialog> folderUnread = collectUnreadDialogsInCurrentPage();
+        if (!folderUnread.isEmpty()) {
+            io.add(R.drawable.msg_markread, getString(R.string.FolderMarkAllAsRead), () -> markDialogsAsRead(folderUnread));
+            io.addGap();
         }
 
         if (NekoConfig.navigationDrawerEnabled.Bool()) {

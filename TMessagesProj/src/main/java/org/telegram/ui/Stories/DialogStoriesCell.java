@@ -1369,6 +1369,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
 
     public void onResume() {
         storiesController.checkExpiredStories();
+        storiesController.resetPreloadBudget();
         for (int i = 0; i < items.size(); i++) {
             TL_stories.PeerStories stories = storiesController.getStories(items.get(i).dialogId);
             if (stories != null) {

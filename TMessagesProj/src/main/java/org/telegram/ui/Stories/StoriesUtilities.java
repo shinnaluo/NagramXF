@@ -133,34 +133,44 @@ public class StoriesUtilities {
 
         int state;
         int unreadState = 0;
-        boolean showProgress = storiesController.isLoading(dialogId);
-        boolean isForum = ChatObject.isForum(UserConfig.selectedAccount, dialogId) && !params.isDialogStoriesCell;
-        if (params.drawHiddenStoriesAsSegments) {
-            hasStories = storiesController.hasHiddenStories();
-        }
-
-        if (params.storyItem != null) {
-            unreadState = storiesController.getUnreadState(dialogId, params.storyId);
-            state = unreadState == StoriesController.STATE_READ ? STATE_READ : STATE_HAS_UNREAD;
-            showProgress = false;
-        }
-        if (showProgress) {
-            state = STATE_PROGRESS;
+        boolean showProgress = false;
+        boolean isForum = false;
+        // mini user profile avatars always end up in the plain-avatar branch below: skipping the
+        // stories lookups (isLoading/isForum/unread state) keeps them off the per-frame scroll path
+        if (params.isDrawingMiniUserProfile) {
+            state = STATE_EMPTY;
+            unreadState = StoriesController.STATE_READ;
             animated = false;
-            if (storiesController.hasStories(dialogId)) {
-                unreadState = STATE_READ;//storiesController.getUnreadState(dialogId);
-            } else {
-                unreadState = getPredictiveUnreadState(storiesController, dialogId);
+        } else {
+            showProgress = storiesController.isLoading(dialogId);
+            isForum = ChatObject.isForum(UserConfig.selectedAccount, dialogId) && !params.isDialogStoriesCell;
+            if (params.drawHiddenStoriesAsSegments) {
+                hasStories = storiesController.hasHiddenStories();
             }
-        } else if (hasStories) {
-            if (params.drawSegments) {
-                unreadState = state = STATE_READ;
-            } else {
+
+            if (params.storyItem != null) {
                 unreadState = storiesController.getUnreadState(dialogId, params.storyId);
                 state = unreadState == StoriesController.STATE_READ ? STATE_READ : STATE_HAS_UNREAD;
+                showProgress = false;
             }
-        } else {
-            unreadState = state = getPredictiveUnreadState(storiesController, dialogId);
+            if (showProgress) {
+                state = STATE_PROGRESS;
+                animated = false;
+                if (storiesController.hasStories(dialogId)) {
+                    unreadState = STATE_READ;//storiesController.getUnreadState(dialogId);
+                } else {
+                    unreadState = getPredictiveUnreadState(storiesController, dialogId);
+                }
+            } else if (hasStories) {
+                if (params.drawSegments) {
+                    unreadState = state = STATE_READ;
+                } else {
+                    unreadState = storiesController.getUnreadState(dialogId, params.storyId);
+                    state = unreadState == StoriesController.STATE_READ ? STATE_READ : STATE_HAS_UNREAD;
+                }
+            } else {
+                unreadState = state = getPredictiveUnreadState(storiesController, dialogId);
+            }
         }
 
         // --- ShowUserAvatarsInChatList ---

@@ -283,4 +283,5 @@
     <string name="DonateAfdian">Afdian</string>
     <string name="DonateKoFi">Ko-fi</string>
     <string name="DonateInfo">Like this client? **Support development**</string>
+    <string name="FolderMarkAllAsRead">Mark All as Read in Folder</string>
 </resources>
