@@ -1,7 +1,9 @@
 package org.telegram.messenger;
 
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
 
@@ -16,6 +18,12 @@ import java.util.Locale;
  * Lite build diagnostics: records main thread stalls and heap usage into
  * <external files>/lite_perf.log so a slow down after browsing a chat can be read back
  * without a debugger.
+ *
+ * Off by default: the 1s ticker plus the per-15s disk append keep the main thread awake
+ * and write flash even when nobody reads the file. Enable it by putting a
+ * "lite_perf.on" file into the app files dir or by setting the "liteperf_enabled"
+ * preference; while enabled every write happens on a dedicated background thread
+ * so the main thread never touches disk.
  */
 public class LitePerf {
 
@@ -23,6 +31,8 @@ public class LitePerf {
     private static final long STALL_MS = 120;
 
     private static LitePerf instance;
+    private static volatile boolean enabled;
+    private static Handler ioHandler;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final long startedAt = SystemClock.uptimeMillis();
@@ -37,12 +47,40 @@ public class LitePerf {
         if (instance.started) {
             return;
         }
+        if (!isEnabled()) {
+            return;
+        }
+        enabled = true;
+        final HandlerThread ioThread = new HandlerThread("liteperf-io");
+        ioThread.start();
+        ioHandler = new Handler(ioThread.getLooper());
         instance.started = true;
         instance.handler.postDelayed(instance.ticker, TICK);
         write("session start");
     }
 
+    /** Diagnostics stay off unless explicitly switched on, so idling the app costs nothing. */
+    private static boolean isEnabled() {
+        try {
+            final Context context = ApplicationLoader.applicationContext;
+            if (context == null) {
+                return false;
+            }
+            final File flag = new File(context.getFilesDir(), "lite_perf.on");
+            if (flag.exists()) {
+                return true;
+            }
+            final SharedPreferences preferences = context.getSharedPreferences("liteperf", Context.MODE_PRIVATE);
+            return preferences.getBoolean("liteperf_enabled", false);
+        } catch (Throwable ignore) {
+            return false;
+        }
+    }
+
     public static void mark(String what) {
+        if (!enabled) {
+            return;
+        }
         write(what + " heap=" + usedMb() + "/" + maxMb() + "MB");
     }
 
@@ -79,7 +117,18 @@ public class LitePerf {
         }
     };
 
-    private static void write(String line) {
+    private static void write(final String line) {
+        if (!enabled) {
+            return;
+        }
+        final Handler target = ioHandler;
+        if (target == null) {
+            return;
+        }
+        target.post(() -> writeNow(line));
+    }
+
+    private static void writeNow(String line) {
         FileOutputStream out = null;
         OutputStreamWriter writer = null;
         try {

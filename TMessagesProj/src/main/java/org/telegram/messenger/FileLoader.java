@@ -932,6 +932,11 @@ public class FileLoader extends BaseController {
 
         String storeFileName = fileName;
 
+        // nxf: only files the user downloaded on purpose may be placed into the Telegram image/video
+        // folders or the gallery; auto downloads and preloads stay with their internal cache name.
+        final boolean explicitDownload = cacheType == 0 && parentObject instanceof MessageObject
+                && ((MessageObject) parentObject).putInDownloadsStore;
+
         if (cacheType == 0 || cacheType == 10 || isStory) {
             if (documentId != 0) {
                 String path = getFileDatabase().getPath(documentId, dcId, type, true);
@@ -957,8 +962,7 @@ public class FileLoader extends BaseController {
                     boolean saveCustomPath = false;
 
                     String readableName = null;
-                    File readableDir = null;
-                    if (!isStory && parentObject instanceof MessageObject) {
+                    if (explicitDownload && !isStory && parentObject instanceof MessageObject) {
                         final MessageObject parentMessage = (MessageObject) parentObject;
                         final boolean fileLike = !parentMessage.isPhoto() && (parentMessage.isVideo() || parentMessage.isDocument() || parentMessage.isGif())
                                 && !parentMessage.isAnyKindOfSticker() && !parentMessage.isVoice() && !parentMessage.isRoundVideo() && !parentMessage.isMusic();
@@ -966,32 +970,16 @@ public class FileLoader extends BaseController {
                             final String candidateName = MediaController.getStorageSaveName(parentMessage);
                             if (!TextUtils.isEmpty(candidateName) && !MediaController.isCacheLikeName(candidateName)) {
                                 readableName = candidateName;
-                                readableDir = getDirectory(MEDIA_DIR_FILES);
                             }
                         }
                     }
-                    if (readableDir != null) {
-                        File candidate = new File(readableDir, readableName);
-                        if (candidate.exists()) {
-                            final String known = getFileDatabase().getPath(documentId, dcId, type, true);
-                            if (known == null || !known.equals(candidate.getAbsolutePath())) {
-                                final int dot = readableName.lastIndexOf('.');
-                                final String suffix = "_" + (documentId == 0 ? System.currentTimeMillis() : (documentId % 100000));
-                                readableName = dot > 0
-                                        ? readableName.substring(0, dot) + suffix + readableName.substring(dot)
-                                        : readableName + suffix;
-                            }
-                        }
-                        storeFileName = readableName;
-                        storeDir = readableDir;
-                        saveCustomPath = true;
-                    } else if (isStory) {
+                    if (isStory) {
                         File newDir = getDirectory(MEDIA_DIR_STORIES);
                         if (newDir != null) {
                             storeDir = newDir;
                             saveCustomPath = true;
                         }
-                    } else if ((type == MEDIA_DIR_IMAGE || type == MEDIA_DIR_VIDEO) && canSaveToPublicStorage(parentObject)) {
+                    } else if (explicitDownload && (type == MEDIA_DIR_IMAGE || type == MEDIA_DIR_VIDEO) && canSaveToPublicStorage(parentObject)) {
                         File newDir;
                         if (type == MEDIA_DIR_IMAGE) {
                             newDir = getDirectory(MEDIA_DIR_IMAGE_PUBLIC);
@@ -1003,12 +991,48 @@ public class FileLoader extends BaseController {
                             saveCustomPath = true;
                         }
                     } else if (!TextUtils.isEmpty(getDocumentFileName(document)) && canSaveAsFile(parentObject)) {
-                        storeFileName = getDocumentFileName(document);
+                        // the raw document name may contain path separators or exceed the file name limits,
+                        // so it goes through the same sanitizer the readable naming uses
+                        final String sanitizedDocName = MediaController.sanitizeSaveName(getDocumentFileName(document));
+                        storeFileName = TextUtils.isEmpty(sanitizedDocName) ? fileName : sanitizedDocName;
                         File newDir = getDirectory(MEDIA_DIR_FILES);
                         if (newDir != null) {
                             storeDir = newDir;
                             saveCustomPath = true;
                         }
+                    }
+
+                    // nxf: the readable name is applied on top of the destination picked above instead of
+                    // forcing everything into Telegram Files, so videos still go to Telegram Video (or the
+                    // gallery video folder) and only documents end up in the files folder.
+                    if (readableName != null && storeDir != null && documentId != 0) {
+                        // A picture sent "as file" is a document for the protocol but still a picture for the
+                        // user, so it goes to the image folder instead of the files folder.
+                        if (type == MEDIA_DIR_DOCUMENT && document != null && document.mime_type != null && document.mime_type.startsWith("image/")) {
+                            File imageDir = getDirectory(MEDIA_DIR_IMAGE);
+                            if (imageDir != null) {
+                                storeDir = imageDir;
+                            }
+                        }
+                        File candidate = new File(storeDir, readableName);
+                        if (candidate.exists()) {
+                            final String known = getFileDatabase().getPath(documentId, dcId, type, true);
+                            if (known == null || !known.equals(candidate.getAbsolutePath())) {
+                                final int dot = readableName.lastIndexOf('.');
+                                final String suffix = "_" + (documentId % 100000);
+                                final String baseName = dot > 0 ? readableName.substring(0, dot) : readableName;
+                                final String extension = dot > 0 ? readableName.substring(dot) : "";
+                                readableName = baseName + suffix + extension;
+                                // the suffixed name can be taken as well, so keep probing until a free one is found
+                                int attempt = 1;
+                                while (new File(storeDir, readableName).exists() && attempt < 100) {
+                                    readableName = baseName + suffix + "_" + attempt + extension;
+                                    attempt++;
+                                }
+                            }
+                        }
+                        storeFileName = readableName;
+                        saveCustomPath = true;
                     }
 
                     if (saveCustomPath) {
@@ -1052,11 +1076,11 @@ public class FileLoader extends BaseController {
                 if (fileMeta != null) {
                     getFileLoader().getFileDatabase().saveFileDialogId(finalFile, fileMeta);
                 }
-                if (parentObject instanceof MessageObject) {
-                    MessageObject messageObject = (MessageObject) parentObject;
-                    if (document != null && messageObject.putInDownloadsStore) {
-                        getDownloadController().onDownloadComplete(messageObject);
-                    }
+                if (cacheType == 0 && document != null && parentObject instanceof MessageObject) {
+                    // the completion may arrive on another MessageObject instance than the one the user
+                    // pressed download on, so the per instance flag cannot be the gate here; the download
+                    // controller matches by document id and ignores files it never queued.
+                    getDownloadController().onDownloadComplete((MessageObject) parentObject);
                 }
 
                 if (!operation.isPreloadVideoOperation()) {
@@ -1325,9 +1349,10 @@ public class FileLoader extends BaseController {
             return null;
         }
         final String currentName = file.getName();
-        if (currentName == null || !currentName.matches("^\\d+_\\d+.*")) {
+        if (currentName == null) {
             return null;
         }
+        final boolean legacyName = currentName.matches("^\\d+_\\d+.*");
         if (!file.isFile() || document.size <= 0 || file.length() != document.size) {
             return null;
         }
@@ -1338,12 +1363,44 @@ public class FileLoader extends BaseController {
             return null;
         }
         String readable = MediaController.getStorageSaveName(parentMessage);
-        if (TextUtils.isEmpty(readable) || MediaController.isCacheLikeName(readable)) {
-            return null;
+        final boolean readableName = !TextUtils.isEmpty(readable) && !MediaController.isCacheLikeName(readable);
+        File dir = file.getParentFile();
+        // nxf: v37 forced readable names into Telegram Files, so videos and pictures ended up in the
+        // documents list. Move the ones already stored there back to their own folder.
+        int wantType = type;
+        if (type == MEDIA_DIR_DOCUMENT && document.mime_type != null && document.mime_type.startsWith("image/")) {
+            wantType = MEDIA_DIR_IMAGE;
         }
-        final File dir = file.getParentFile();
+        File filesDir = getDirectory(MEDIA_DIR_FILES);
+        if (dir != null && filesDir != null && filesDir.equals(dir)
+                && (wantType == MEDIA_DIR_VIDEO || wantType == MEDIA_DIR_IMAGE)) {
+            File wantDir = getDirectory(wantType);
+            if (wantDir != null) {
+                dir = wantDir;
+            }
+        }
         if (dir == null) {
             return null;
+        }
+        final boolean moving = !dir.equals(file.getParentFile());
+        // nxf: auto cached media has to keep its internal name, otherwise a cached channel video ends up
+        // looking like a file the user downloaded on purpose. Only explicit downloads may be renamed to a
+        // readable name; auto cached files are just moved back to their own folder when they were misfiled.
+        if (!parentMessage.putInDownloadsStore) {
+            if (!moving) {
+                return null;
+            }
+            readable = currentName;
+        } else {
+            if (legacyName && !readableName) {
+                return null;
+            }
+            if (!legacyName && !moving) {
+                return null;
+            }
+            if (!readableName) {
+                readable = currentName;
+            }
         }
         File target = new File(dir, readable);
         if (target.getAbsolutePath().equals(file.getAbsolutePath())) {

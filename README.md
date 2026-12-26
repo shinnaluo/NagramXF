@@ -1,4 +1,6 @@
-# Nagram XF
+# Fakegram
+
+Private lightweight fork of Nagram XF (kept for personal use).
 
 A fork of [Nagram X](https://github.com/risin42/NagramX) with additional features.
 Includes most features from exteraGram and AyuGram.

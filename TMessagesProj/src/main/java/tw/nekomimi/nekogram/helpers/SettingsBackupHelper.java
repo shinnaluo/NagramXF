@@ -8,6 +8,12 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.app.DownloadManager;
+import android.content.ContentValues;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Environment;
+import android.provider.MediaStore;
 import android.widget.LinearLayout;
 
 import com.google.gson.JsonArray;
@@ -36,6 +42,9 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.LaunchActivity;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashMap;
@@ -50,7 +59,6 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 import tw.nekomimi.nekogram.utils.FileUtil;
 import tw.nekomimi.nekogram.utils.GsonUtil;
-import tw.nekomimi.nekogram.utils.ShareUtil;
 import xyz.nextalone.nagram.NaConfig;
 import xyz.nextalone.nagram.helper.BookmarksHelper;
 import xyz.nextalone.nagram.helper.LocalPeerColorHelper;
@@ -666,6 +674,55 @@ public final class SettingsBackupHelper {
         return lower.endsWith(".nekox-settings.json") || lower.startsWith("nekox-settings_") && lower.endsWith(".json");
     }
 
+    /**
+     * Writes the backup straight into Download/Telegram, the same folder downloaded files land in,
+     * so the user gets a real local file instead of having to send it to a chat and download it back.
+     * Returns the path shown to the user.
+     */
+    private static String saveBackupToDownloads(Context context, String fileName, String content) throws Exception {
+        final String folder = "Telegram";
+        final String mimeType = "application/json";
+        if (Build.VERSION.SDK_INT >= 29) {
+            ContentValues values = new ContentValues();
+            values.put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + File.separator + folder + File.separator);
+            values.put(MediaStore.MediaColumns.DISPLAY_NAME, fileName);
+            values.put(MediaStore.MediaColumns.MIME_TYPE, mimeType);
+            Uri target = context.getContentResolver().insert(MediaStore.Downloads.getContentUri(MediaStore.VOLUME_EXTERNAL_PRIMARY), values);
+            if (target == null) {
+                throw new IOException("MediaStore refused " + fileName);
+            }
+            boolean written = false;
+            try (OutputStream stream = context.getContentResolver().openOutputStream(target)) {
+                if (stream == null) {
+                    throw new IOException("openOutputStream failed for " + fileName);
+                }
+                stream.write(content.getBytes(StandardCharsets.UTF_8));
+                written = true;
+            } finally {
+                if (!written) {
+                    try {
+                        context.getContentResolver().delete(target, null, null);
+                    } catch (Exception ignore) {
+                    }
+                }
+            }
+            return Environment.DIRECTORY_DOWNLOADS + "/" + folder + "/" + fileName;
+        }
+        File dir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), folder);
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        File outFile = new File(dir, fileName);
+        FileUtil.writeUtf8String(content, outFile);
+        DownloadManager downloadManager = (DownloadManager) context.getSystemService(Context.DOWNLOAD_SERVICE);
+        if (downloadManager != null) {
+            try {
+                downloadManager.addCompletedDownload(outFile.getName(), outFile.getName(), false, mimeType, outFile.getAbsolutePath(), outFile.length(), true);
+            } catch (Exception ignore) {
+            }
+        }
+        return outFile.getAbsolutePath();
+    }
+
     public static void backupSettings(Context context, Theme.ResourcesProvider resourceProvider) {
         if (context == null) return;
 
@@ -690,9 +747,9 @@ public final class SettingsBackupHelper {
         builder.setPositiveButton(getString(R.string.ExportTheme), (dialog, which) -> {
             boolean includeApiKeys = checkBoxCell.isChecked();
             try {
-                File cacheFile = new File(AndroidUtilities.getCacheDir(), makeBackupFileName("nekox-settings"));
-                FileUtil.writeUtf8String(SettingsBackupHelper.backupSettingsJson(false, 4, includeApiKeys), cacheFile);
-                ShareUtil.shareFile(context, cacheFile);
+                String fileName = makeBackupFileName("nekox-settings");
+                String path = saveBackupToDownloads(context, fileName, SettingsBackupHelper.backupSettingsJson(false, 4, includeApiKeys));
+                AlertUtil.showToast("\u2713 " + path);
             } catch (Exception e) {
                 AlertUtil.showSimpleAlert(context, e);
             }

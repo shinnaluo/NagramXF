@@ -33,6 +33,7 @@ import org.telegram.messenger.MediaController;
 import org.telegram.messenger.MessagesController;
 import org.telegram.messenger.NotificationCenter;
 import org.telegram.messenger.R;
+import org.telegram.messenger.SharedConfig;
 import org.telegram.ui.ActionBar.ActionBarMenuItem;
 import org.telegram.ui.ActionBar.SimpleActionBarMenu;
 import org.telegram.ui.ActionBar.AlertDialog;
@@ -159,6 +160,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     private final AbstractConfigCell hideShareButtonInChannelRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getHideShareButtonInChannel()));
     private final AbstractConfigCell groupedMessageMenuRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getGroupedMessageMenu(), getString(R.string.GroupedMessageMenuNotice)));
     private final AbstractConfigCell showMessageIDRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowMessageID()));
+    private final AbstractConfigCell regexFiltersMatchSenderRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.regexFiltersMatchSender, getString(R.string.RegexFiltersMatchSenderNotice)));
     private final AbstractConfigCell dateOfForwardMsgRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getDateOfForwardedMsg()));
     private final AbstractConfigCell showForwardCountRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowForwardCount()));
     private final AbstractConfigCell dividerMessages = cellGroup.appendCell(new ConfigCellDivider());
@@ -198,6 +200,8 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
         add(new ConfigCellCheckBox(NaConfig.INSTANCE.getDisableTrendingGiftsPremiumGroup(), null, getString(R.string.DisableTrendingGiftsPremium), 0, true));
     }}, null));
     private final AbstractConfigCell disableZalgoSymbolsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getZalgoFilter(), getString(R.string.ZalgoFilterNotice)));
+    private final AbstractConfigCell hideJoinServiceMessagesRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.hideJoinServiceMessages));
+    private final AbstractConfigCell disableAllAnimationsRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.disableAllAnimations));
     private final AbstractConfigCell leftButtonActionRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getLeftBottomButton(), new String[]{
             getString(R.string.NoQuoteForward),
             getString(R.string.Reply),
@@ -650,7 +654,11 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
 
         // Cells: Set OnSettingChanged Callbacks
         cellGroup.callBackSettingsChanged = (key, newValue) -> {
-            if (key.equals(NekoConfig.disableProximityEvents.getKey())) {
+            if (key.equals(NekoConfig.disableAllAnimations.getKey())) {
+                final boolean disabled = (boolean) newValue;
+                SharedConfig.setAnimationsEnabled(!disabled);
+                MessagesController.getGlobalMainSettings().edit().putBoolean("view_animations", !disabled).apply();
+            } else if (key.equals(NekoConfig.disableProximityEvents.getKey())) {
                 MediaController.getInstance().recreateProximityWakeLock();
             } else if (key.equals(NekoConfig.showSeconds.getKey())
                     || key.equals("WidePosts_check")
@@ -678,6 +686,9 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
                 if (messageSettingsPreviewCell != null) {
                     messageSettingsPreviewCell.refresh();
                 }
+            } else if (key.equals(NekoConfig.hideJoinServiceMessages.getKey())) {
+                // the filter is applied while loading cached history, a reload is needed for it to take effect
+                tooltip.showWithAction(0, UndoView.ACTION_NEED_RESTART, null, null);
             } else if (key.equals(NekoConfig.hideTimeForSticker.getKey())) {
                 if (stickerSizeCell != null) {
                     stickerSizeCell.invalidate();

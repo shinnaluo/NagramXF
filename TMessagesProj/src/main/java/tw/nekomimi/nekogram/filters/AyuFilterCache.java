@@ -4,98 +4,77 @@ import androidx.collection.LruCache;
 
 import org.telegram.messenger.MessageObject;
 
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
-
+/**
+ * 过滤结果的会话级缓存。
+ *
+ * nxf: 原来用两个无界 ConcurrentHashMap + 一条手工淘汰队列（ConcurrentLinkedQueue）。
+ * AyuFilter 在「排除该会话」时会调 clearDialog()，它只摘掉两张表，不摘队列，
+ * 于是队列里堆积失效条目（每开关一次排除就漏一条）。这些失效条目在淘汰时
+ * 占掉轮次却不缩小表，淘汰顺序也从「最近最少使用」退化成「最早插入」：
+ * 你正在翻的那个会话因为插入早，反而先被踢掉，回头再进会话时每条消息都得
+ * 重跑一遍正则，滚动就卡。
+ *
+ * 现在改成一张容量固定的 LruCache 直管「会话 -> 结果表」，访问即刷新顺序，
+ * 容量恒有界，也不再需要手工队列。
+ */
 final class AyuFilterCache {
     private static final int PER_DIALOG_LIMIT = 1000;
     private static final int PER_DIALOG_GROUP_LIMIT = 500;
-    // nxf: 会话数量也会无限增长（每个进过的会话一张表）。浏览很多会话后
-    // 这些表就变成常驻内存的垃圾，GC 压力反过来拖慢列表滚动，这里加个上限。
     private static final int MAX_CACHED_DIALOGS = 128;
-    private static final ConcurrentHashMap<Long, LruCache<Integer, Boolean>> messageCaches = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<Long, LruCache<Long, Boolean>> groupCaches = new ConcurrentHashMap<>();
-    // nxf: 会话进表顺序，用于超限时按老到新淘汰，替代整体清空。
-    private static final ConcurrentLinkedQueue<Long> dialogOrder = new ConcurrentLinkedQueue<>();
+
+    private static final LruCache<Long, DialogCache> dialogCaches = new LruCache<>(MAX_CACHED_DIALOGS);
+
+    private static final class DialogCache {
+        final LruCache<Integer, Boolean> messages = new LruCache<>(PER_DIALOG_LIMIT);
+        final LruCache<Long, Boolean> groups = new LruCache<>(PER_DIALOG_GROUP_LIMIT);
+    }
 
     private AyuFilterCache() {
+    }
+
+    private static DialogCache lookup(long dialogId, boolean create) {
+        DialogCache cache = dialogCaches.get(dialogId);
+        if (cache == null && create) {
+            cache = new DialogCache();
+            dialogCaches.put(dialogId, cache);
+        }
+        return cache;
     }
 
     static Boolean get(long dialogId, MessageObject msg, MessageObject.GroupedMessages group) {
         if (msg == null) {
             return null;
         }
+        DialogCache cache = lookup(dialogId, false);
+        if (cache == null) {
+            return null;
+        }
         long groupId = group != null ? group.groupId : msg.getGroupId();
-        if (groupId != 0 && group != null) {
-            LruCache<Long, Boolean> grpCache = groupCaches.get(dialogId);
-            if (grpCache != null) {
-                synchronized (grpCache) {
-                    Boolean val = grpCache.get(groupId);
-                    if (val != null) {
-                        return val;
-                    }
-                }
+        if (groupId != 0) {
+            Boolean grouped = cache.groups.get(groupId);
+            if (grouped != null) {
+                return grouped;
             }
         }
-        LruCache<Integer, Boolean> msgCache = messageCaches.get(dialogId);
-        if (msgCache != null) {
-            synchronized (msgCache) {
-                Boolean val = msgCache.get(msg.getId());
-                if (val != null) {
-                    return val;
-                }
-            }
-        }
-        if (groupId != 0 && group == null) {
-            LruCache<Long, Boolean> grpCache = groupCaches.get(dialogId);
-            if (grpCache != null) {
-                synchronized (grpCache) {
-                    return grpCache.get(groupId);
-                }
-            }
-        }
-        return null;
+        return cache.messages.get(msg.getId());
     }
 
     static void put(long dialogId, MessageObject msg, MessageObject.GroupedMessages group, boolean value) {
         if (msg == null) {
             return;
         }
-        // nxf: 原来是超限就 clearAll()，一次清空会把所有会话的热缓存打掉，
-        // 之后每条可见消息都要重跑一遍正则，滚动时正好赶上就是一次明显卡顿。
-        // 改成按进表顺序淘汰最老的会话，只丢一张表。
-        if (!messageCaches.containsKey(dialogId)) {
-            dialogOrder.offer(dialogId);
-            while (messageCaches.size() > MAX_CACHED_DIALOGS) {
-                Long oldest = dialogOrder.peek();
-                if (oldest == null) {
-                    break;
-                }
-                dialogOrder.poll();
-                if (oldest.longValue() != dialogId) {
-                    clearDialog(oldest);
-                }
-            }
-        }
-        LruCache<Integer, Boolean> msgCache = messageCaches.computeIfAbsent(dialogId, k -> new LruCache<>(PER_DIALOG_LIMIT));
-        synchronized (msgCache) {
-            msgCache.put(msg.getId(), value);
-        }
+        DialogCache cache = lookup(dialogId, true);
+        cache.messages.put(msg.getId(), value);
         long groupId = group != null ? group.groupId : msg.getGroupId();
         if (groupId != 0) {
-            LruCache<Long, Boolean> grpCache = groupCaches.computeIfAbsent(dialogId, k -> new LruCache<>(PER_DIALOG_GROUP_LIMIT));
-            synchronized (grpCache) {
-                grpCache.put(groupId, value);
-            }
+            cache.groups.put(groupId, value);
         }
     }
 
     static void invalidate(long dialogId, int msgId) {
-        LruCache<Integer, Boolean> msgCache = messageCaches.get(dialogId);
-        if (msgCache != null) {
-            synchronized (msgCache) {
-                msgCache.remove(msgId);
-            }
+        DialogCache cache = dialogCaches.get(dialogId);
+        if (cache != null) {
+            cache.messages.remove(msgId);
         }
     }
 
@@ -103,22 +82,17 @@ final class AyuFilterCache {
         if (groupId == 0) {
             return;
         }
-        LruCache<Long, Boolean> grpCache = groupCaches.get(dialogId);
-        if (grpCache != null) {
-            synchronized (grpCache) {
-                grpCache.remove(groupId);
-            }
+        DialogCache cache = dialogCaches.get(dialogId);
+        if (cache != null) {
+            cache.groups.remove(groupId);
         }
     }
 
     static void clearDialog(long dialogId) {
-        messageCaches.remove(dialogId);
-        groupCaches.remove(dialogId);
+        dialogCaches.remove(dialogId);
     }
 
     static void clearAll() {
-        messageCaches.clear();
-        groupCaches.clear();
-        dialogOrder.clear();
+        dialogCaches.evictAll();
     }
 }

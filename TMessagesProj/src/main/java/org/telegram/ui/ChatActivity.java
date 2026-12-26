@@ -434,6 +434,7 @@ import tw.nekomimi.nekogram.filters.RegexFilterEditActivity;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import com.radolyn.ayugram.AyuForward;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
+import tw.nekomimi.nekogram.helpers.JoinNoticeHelper;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
 import tw.nekomimi.nekogram.helpers.remote.PagePreviewRulesHelper;
@@ -4109,17 +4110,16 @@ public class ChatActivity extends BaseFragment implements
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
         super.onFragmentDestroy();
-        // lite: a scrolled chat leaves decoded bitmaps and lottie frames behind; drop them here so the
-        // dialogs list does not keep piling garbage up until the next process restart
+        // lite: only record the heap figure (LitePerf is off unless a lite_perf.on marker exists).
+        // Dropping the image cache and calling Runtime.gc() here was wrong: "used" counts uncollected
+        // garbage, so almost every chat exit crossed the threshold and paid a stop-the-world gc on the
+        // ui thread plus a full re-decode of every photo / dialog avatar right when the dialogs list
+        // comes back into view. That reads as scrolling jank that only a process restart clears.
         try {
             final Runtime rt = Runtime.getRuntime();
             final long max = rt.maxMemory();
             final long used = rt.totalMemory() - rt.freeMemory();
-            LitePerf.mark("chat_destroy " + (used / (1024 * 1024)) + "MB");
-            if (max > 0 && used * 100 / max >= 45) {
-                ImageLoader.getInstance().clearMemory();
-                Runtime.getRuntime().gc();
-            }
+            LitePerf.mark("chat_destroy " + (used / (1024 * 1024)) + "MB/" + (max / (1024 * 1024)) + "MB");
         } catch (Throwable ignore) {
         }
         AndroidUtilities.cancelRunOnUIThread(loadNextNewerFeedPage);
@@ -23739,6 +23739,9 @@ public class ChatActivity extends BaseFragment implements
             postponedScrollToLastMessageQueryIndex = 0;
         }
         ArrayList<MessageObject> messArr = (ArrayList<MessageObject>) args[2];
+        if (messArr != null && !messArr.isEmpty() && JoinNoticeHelper.isEnabled()) {
+            messArr.removeIf(JoinNoticeHelper::shouldHide);
+        }
         layOutWidgetsForSideMenu(messArr);
 
         boolean universalNotify = false;
@@ -28863,6 +28866,12 @@ public class ChatActivity extends BaseFragment implements
     }
     private void processNewMessages(ArrayList<MessageObject> arr, final boolean animatedFromBottom) {
         FileLog.d("processNewMessages " + arr.size() + " messages");
+        if (!arr.isEmpty() && JoinNoticeHelper.isEnabled()) {
+            arr.removeIf(JoinNoticeHelper::shouldHide);
+            if (arr.isEmpty()) {
+                return;
+            }
+        }
         layOutWidgetsForSideMenu(arr);
 
         final boolean isBot = UserObject.isBot(currentUser);

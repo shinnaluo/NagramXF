@@ -842,6 +842,27 @@ public class MessageHelper extends BaseController {
             text.append("\n<type>");
             text.append(messageObject.type);
             text.append("</type>");
+
+            // nxf: 让过滤器还能按发送者/会话 ID 命中（默认关，避免影响已有纯文本规则）
+            if (NekoConfig.regexFiltersMatchSender.Bool()) {
+                TLRPC.Peer from = messageObject.messageOwner.from_id;
+                long senderId = 0;
+                if (from instanceof TLRPC.TL_peerUser) {
+                    senderId = ((TLRPC.TL_peerUser) from).user_id;
+                } else if (from instanceof TLRPC.TL_peerChannel) {
+                    senderId = ((TLRPC.TL_peerChannel) from).channel_id;
+                } else if (from instanceof TLRPC.TL_peerChat) {
+                    senderId = ((TLRPC.TL_peerChat) from).chat_id;
+                }
+                if (senderId != 0) {
+                    text.append("\n<from>");
+                    text.append(senderId);
+                    text.append("</from>");
+                }
+                text.append("\n<chat>");
+                text.append(messageObject.getDialogId());
+                text.append("</chat>");
+            }
         }
         return text.toString();
     }

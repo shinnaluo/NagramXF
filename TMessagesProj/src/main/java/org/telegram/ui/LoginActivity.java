@@ -185,7 +185,6 @@ import org.telegram.ui.Components.Premium.GLIcon.GLIconRenderer;
 import org.telegram.ui.Components.Premium.GLIcon.GLIconTextureView;
 import org.telegram.ui.Components.Premium.GLIcon.Icon3D;
 import org.telegram.ui.Components.Premium.StarParticlesView;
-import org.telegram.ui.Components.ProxyDrawable;
 import org.telegram.ui.Components.RLottieDrawable;
 import org.telegram.ui.Components.RLottieImageView;
 import org.telegram.ui.Components.RadialProgressView;
@@ -381,8 +380,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     private ActionBarMenuItem moreButtonView;
     private RadialProgressView radialProgressView;
 
-    private ImageView proxyButtonView;
-    private ProxyDrawable proxyDrawable;
 
     // Open animation stuff
     private LinearLayout keyboardLinearLayout;
@@ -810,13 +807,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
             });
         }
 
-        /*proxyButtonView = new ImageView(context);
-        proxyButtonView.setImageDrawable(proxyDrawable = new ProxyDrawable(context));
-        proxyButtonView.setOnClickListener(v -> presentFragment(new ProxyListActivity()));
-        proxyButtonView.setAlpha(0f);
-        proxyButtonView.setVisibility(View.GONE);
-        sizeNotifierFrameLayout.addView(proxyButtonView, LayoutHelper.createFrame(32, 32, Gravity.RIGHT | Gravity.TOP, 16, 16, 16, 16));
-        updateProxyButton(false, true);*/
         moreButtonView = new ActionBarMenuItem(context, null, 0, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         moreButtonView.setIcon(R.drawable.ic_ab_other);
         moreButtonView.addSubItem(1, R.drawable.msg_qrcode, getString(R.string.ImportLogin));
@@ -9052,8 +9042,6 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         backButtonFilterColor = applyColorFilter(backButtonView, Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), backButtonFilterColor, PorterDuff.Mode.SRC_ATOP);
         backButtonSelectorColor = applySelectorBackground(backButtonView, Theme.getColor(Theme.key_listSelector), backButtonSelectorColor, Theme.RIPPLE_MASK_CIRCLE_20DP);
 
-        // proxyDrawable.setColorFilter(new PorterDuffColorFilter(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText), PorterDuff.Mode.SRC_IN));
-        // proxyButtonView.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector)));
 
         moreButtonView.setIconColor(Theme.getColor(Theme.key_windowBackgroundWhiteBlackText));
         moreButtonView.setBackground(Theme.createSelectorDrawable(Theme.getColor(Theme.key_listSelector)));
@@ -9074,7 +9062,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         }
     }
 
-    private int backButtonFilterColor, backButtonSelectorColor, proxyDrawableColor, proxyButtonSelectorColor;
+    private int backButtonFilterColor, backButtonSelectorColor;
 
     /** {@code view.setColorFilter(new PorterDuffColorFilter(color, mode))} only when the color changed; returns the applied color */
     private static int applyColorFilter(ImageView view, int color, int lastColor, PorterDuff.Mode mode) {
@@ -9101,7 +9089,7 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
     @Override
     public void onThemeColorsChanged() {
         try {
-            if (fragmentView == null || backButtonView == null || proxyDrawable == null || proxyButtonView == null || radialProgressView == null
+            if (fragmentView == null || backButtonView == null || radialProgressView == null
                     || floatingButton == null || floatingButtonIcon == null || keyboardView == null) {
                 return;
             }
@@ -9401,77 +9389,10 @@ public class LoginActivity extends BaseFragment implements NotificationCenter.No
         return ColorUtils.calculateLuminance(color) > 0.7f;
     }
 
-    private int currentConnectionState;
-
-    private void updateProxyButton(boolean animated, boolean force) {
-        if (proxyDrawable == null) {
-            return;
-        }
-        int state = getConnectionsManager().getConnectionState();
-        if (currentConnectionState == state && !force) {
-            return;
-        }
-        currentConnectionState = state;
-        SharedPreferences preferences = ApplicationLoader.applicationContext.getSharedPreferences("mainconfig", Activity.MODE_PRIVATE);
-        String proxyAddress = preferences.getString("proxy_ip", "");
-        final boolean proxyEnabled = preferences.getBoolean("proxy_enabled", false) && !TextUtils.isEmpty(proxyAddress);
-        final boolean connected = currentConnectionState == ConnectionsManager.ConnectionStateConnected || currentConnectionState == ConnectionsManager.ConnectionStateUpdating;
-        final boolean connecting = currentConnectionState == ConnectionsManager.ConnectionStateConnecting || currentConnectionState == ConnectionsManager.ConnectionStateWaitingForNetwork || currentConnectionState == ConnectionsManager.ConnectionStateConnectingToProxy;
-        if (proxyEnabled) {
-            proxyDrawable.setConnected(true, connected, animated);
-            showProxyButton(true, animated);
-        } else if (getMessagesController().blockedCountry && !SharedConfig.proxyList.isEmpty() || connecting) {
-            proxyDrawable.setConnected(true, connected, animated);
-            showProxyButtonDelayed();
-        } else {
-            showProxyButton(false, animated);
-        }
-    }
-
-    private boolean proxyButtonVisible;
-    private Runnable showProxyButtonDelayed;
-    private void showProxyButtonDelayed() {
-        if (proxyButtonVisible) {
-            return;
-        }
-        if (showProxyButtonDelayed != null) {
-            AndroidUtilities.cancelRunOnUIThread(showProxyButtonDelayed);
-        }
-        proxyButtonVisible = true;
-        AndroidUtilities.runOnUIThread(showProxyButtonDelayed = () -> {
-            proxyButtonVisible = false;
-            showProxyButton(true, true);
-        }, 5000);
-    }
-
-    private void showProxyButton(boolean show, boolean animated) {
-        if (show == proxyButtonVisible) {
-            return;
-        }
-        if (showProxyButtonDelayed != null) {
-            AndroidUtilities.cancelRunOnUIThread(showProxyButtonDelayed);
-            showProxyButtonDelayed = null;
-        }
-        proxyButtonVisible = show;
-        proxyButtonView.clearAnimation();
-        if (animated) {
-            proxyButtonView.setVisibility(View.VISIBLE);
-            proxyButtonView.animate().alpha(show ? 1 : 0).withEndAction(() -> {
-                if (!show) {
-                    proxyButtonView.setVisibility(View.GONE);
-                }
-            }).start();
-        } else {
-            proxyButtonView.setVisibility(show ? View.VISIBLE : View.GONE);
-            proxyButtonView.setAlpha(show ? 1f : 0f);
-        }
-    }
 
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
-        if (id == NotificationCenter.didUpdateConnectionState) {
-            //updateProxyButton(true, false);
-        } else if (id == NotificationCenter.newSuggestionsAvailable) {
+        if (id == NotificationCenter.newSuggestionsAvailable) {
             if (emailChangeIsSuggestion && !getMessagesController().hasSetupEmailSuggestion()) {
                 finishFragment();
             }

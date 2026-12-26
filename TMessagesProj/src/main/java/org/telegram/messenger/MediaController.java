@@ -5971,7 +5971,9 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         if (trimmed.length() == 0) {
             return false;
         }
-        return trimmed.matches("^\\d+_\\d+.*") || trimmed.matches("^[0-9a-f]{32}\\..{1,8}$");
+        // the internal cache name is "<small index>_<huge documentId>.<ext>", so require a long numeric part:
+        // otherwise a legit name like "2026_12_25 report.mp4" or "2_1 final.mov" would be treated as a cache name
+        return trimmed.matches("^\\d{1,4}_\\d{6,}(\\.\\w{1,8})?$") || trimmed.matches("^[0-9a-f]{32}\\..{1,8}$");
     }
 
     /** First readable line of the post text/caption, safe for a file name, or null. */
@@ -6093,15 +6095,24 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         return (base.length() == 0 ? "" : base + "_") + timeStamp + extension;
     }
 
-    public static String getDocumentSaveName(MessageObject messageObject) {
-        if (messageObject == null) {
-            return null;
+    private static int utf8Length(char c) {
+        if (c < 0x80) {
+            return 1;
+        } else if (c < 0x800) {
+            return 2;
+        } else if (Character.isHighSurrogate(c) || Character.isLowSurrogate(c)) {
+            return 2; // a surrogate pair encodes as 4 bytes over two chars
         }
-        final TLRPC.Document document = messageObject.qualityToSave != null ? messageObject.qualityToSave : messageObject.getDocument();
-        if (document == null) {
-            return null;
-        }
-        String name = FileLoader.getDocumentFileName(document);
+        return 3;
+    }
+
+    /**
+     * Replaces characters that are invalid in a file name, removes trailing dots/spaces (rejected by FAT
+     * and by some SAF pickers) and caps the name so its UTF-8 encoding stays inside the 255 byte limit of
+     * a POSIX file name, keeping the extension. CJK names count 3 bytes per character, so a plain
+     * character based cap still produced names that MediaStore refused to store.
+     */
+    public static String sanitizeSaveName(String name) {
         if (name == null) {
             return null;
         }
@@ -6121,6 +6132,66 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
         name = builder.toString();
         if (name.charAt(0) == '.') {
             name = "_" + name;
+        }
+        while (name.length() > 1 && (name.charAt(name.length() - 1) == '.' || name.charAt(name.length() - 1) == ' ')) {
+            name = name.substring(0, name.length() - 1).trim();
+        }
+        final int maxBytes = 200;
+        int totalBytes = 0;
+        for (int a = 0, n = name.length(); a < n; a++) {
+            totalBytes += utf8Length(name.charAt(a));
+        }
+        if (totalBytes > maxBytes) {
+            final int dot = name.lastIndexOf('.');
+            String extension = "";
+            String base = name;
+            if (dot > 0 && name.length() - dot <= 16) {
+                extension = name.substring(dot);
+                base = name.substring(0, dot);
+            }
+            int extensionBytes = 0;
+            for (int a = 0, n = extension.length(); a < n; a++) {
+                extensionBytes += utf8Length(extension.charAt(a));
+            }
+            final int budget = Math.max(1, maxBytes - extensionBytes);
+            final StringBuilder head = new StringBuilder(base.length());
+            int used = 0;
+            for (int a = 0, n = base.length(); a < n; a++) {
+                final char c = base.charAt(a);
+                final int cBytes = utf8Length(c);
+                if (used + cBytes > budget) {
+                    break;
+                }
+                head.append(c);
+                used += cBytes;
+            }
+            // do not leave a lone high surrogate at the cut, it cannot be encoded into a file name
+            if (head.length() > 0 && Character.isHighSurrogate(head.charAt(head.length() - 1))) {
+                head.setLength(head.length() - 1);
+            }
+            name = head.toString().trim() + extension;
+        }
+        if (name.length() == 0) {
+            return null;
+        }
+        return name;
+    }
+
+    public static String getDocumentSaveName(MessageObject messageObject) {
+        if (messageObject == null) {
+            return null;
+        }
+        final TLRPC.Document document = messageObject.qualityToSave != null ? messageObject.qualityToSave : messageObject.getDocument();
+        if (document == null) {
+            return null;
+        }
+        String name = FileLoader.getDocumentFileName(document);
+        if (name == null) {
+            return null;
+        }
+        name = sanitizeSaveName(name);
+        if (name == null) {
+            return null;
         }
         if (name.indexOf('.') == -1) {
             final String extension = FileLoader.getExtensionByMimeType(document.mime_type);

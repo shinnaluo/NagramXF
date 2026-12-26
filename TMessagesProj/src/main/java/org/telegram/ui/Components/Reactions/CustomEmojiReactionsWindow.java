@@ -487,7 +487,9 @@ public class CustomEmojiReactionsWindow {
                     reactionsContainerLayout.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_AUTO);
                     reactionsContainerLayout.setSkipDraw(false);
                     removeView();
-                    Runtime.getRuntime().gc(); //to prevent garbage collection when reopening
+                    // nxf: this was a stop-the-world GC inside the last frame of the exit animation, so
+                    // closing the reactions sheet stalled the UI. Collect later, off the UI thread.
+                    Utilities.globalQueue.postRunnable(() -> Runtime.getRuntime().gc(), 300);
                     reactionsContainerLayout.setCustomEmojiReactionsBackground(type != TYPE_STICKER_SET_EMOJI && type != TYPE_MESSAGE_EFFECTS);
                 }
                 transition = false;

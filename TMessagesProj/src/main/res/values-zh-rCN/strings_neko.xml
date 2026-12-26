@@ -3,6 +3,10 @@
     <string name="NekoSettings">N-设置</string>
     <string name="IPv6">偏好 IPv6</string>
     <string name="MessageMenu">消息菜单</string>
+    <string name="HideJoinServiceMessages">屏蔽成员加入提示</string>
+    <string name="DisableAllAnimations">关闭全部界面动画</string>
+    <string name="RegexFiltersMatchSender">按发送者/会话 ID 匹配</string>
+    <string name="RegexFiltersMatchSenderNotice">开启后每条消息会附带 &lt;from&gt;发送者ID&lt;/from&gt; 与 &lt;chat&gt;会话ID&lt;/chat&gt; 标签供正则匹配。</string>
     <string name="HidePhone">隐藏手机号码</string>
     <string name="DeleteAllFromSelf">删除自己所有消息</string>
     <string name="DeleteAllFromSelfAlert">警告！这将为此聊天中的 **所有人** 删除 **你发出的所有消息**。</string>

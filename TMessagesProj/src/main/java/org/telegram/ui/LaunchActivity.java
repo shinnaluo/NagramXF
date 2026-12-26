@@ -6984,6 +6984,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
             });
             return;
         }
+        if (!force && NaConfig.INSTANCE.getAutoUpdateChannel().Int() == UpdateHelper.UPDATE_OFF) {
+            // updates turned off: do not even ask the metadata channel, a manual (force) check still works
+            return;
+        }
         if (!force && Math.abs(System.currentTimeMillis() - SharedConfig.lastUpdateCheckTime) < MessagesController.getInstance(0).updateCheckDelay * 1000) {
             return;
         }

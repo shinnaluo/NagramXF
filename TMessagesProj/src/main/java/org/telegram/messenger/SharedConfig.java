@@ -1900,12 +1900,23 @@ public class SharedConfig {
     }
 
     private static Boolean animationsEnabled;
+    private static boolean animationsPrefSynced;
 
     public static void setAnimationsEnabled(boolean b) {
         animationsEnabled = b;
     }
 
     public static boolean animationsEnabled() {
+        if (tw.nekomimi.nekogram.NekoConfig.disableAllAnimations.Bool()) {
+            // 备份恢复或冷启动后，开关可能是直接落到 NekoConfig 而不是经过设置页回调，
+            // 这里一次性把旧 pref 对齐，保证仍直读 view_animations 的动画路径也一起关掉。
+            if (!animationsPrefSynced) {
+                animationsPrefSynced = true;
+                MessagesController.getGlobalMainSettings().edit().putBoolean("view_animations", false).apply();
+            }
+            animationsEnabled = false;
+            return false;
+        }
         if (animationsEnabled == null) {
             animationsEnabled = MessagesController.getGlobalMainSettings().getBoolean("view_animations", true);
         }
