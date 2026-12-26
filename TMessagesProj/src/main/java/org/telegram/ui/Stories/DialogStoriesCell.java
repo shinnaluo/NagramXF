@@ -1369,7 +1369,9 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
 
     public void onResume() {
         storiesController.checkExpiredStories();
-        storiesController.resetPreloadBudget();
+        // do NOT refill the preload budget here: onResume fires on every return from a chat,
+        // and a refilled budget prefetches up to 12 peers (whole story videos among them) right
+        // as the user starts scrolling the list again
         for (int i = 0; i < items.size(); i++) {
             TL_stories.PeerStories stories = storiesController.getStories(items.get(i).dialogId);
             if (stories != null) {

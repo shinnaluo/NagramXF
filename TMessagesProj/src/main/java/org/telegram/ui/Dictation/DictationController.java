@@ -1666,6 +1666,14 @@ public class DictationController implements DictationRecognizer.Listener, Dictat
         if (container != null) container.dictationDrawer = null;
         AndroidUtilities.removeFromParent(controls);
         AndroidUtilities.removeFromParent(overlay);
+        // updateColors() registers into the static DictationGlowConfig registry, which had no
+        // removal at all: every chat that ever used the dictation kept its whole controller,
+        // its host and therefore the composer's view tree alive, and each glow/theme change kept
+        // running resolveDayPalette on that dead instance
+        if (glowConfigListening) {
+            glowConfigListening = false;
+            DictationGlowConfig.removeListener(glowConfigListener);
+        }
     }
 
     // ---------------------------------------------------------------- menu row
