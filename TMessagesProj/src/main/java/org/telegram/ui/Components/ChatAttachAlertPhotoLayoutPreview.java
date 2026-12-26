@@ -74,6 +74,7 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 import tw.nekomimi.nekogram.NekoConfig;
 
@@ -339,7 +340,8 @@ public class ChatAttachAlertPhotoLayoutPreview extends ChatAttachAlert.AttachAle
         }
     }
 
-    private static HashMap<MediaController.PhotoEntry, Boolean> photoRotate = new HashMap<>();
+    // weak keys: the rotate flag lives as long as the picked photo, not as long as the process
+    private static final WeakHashMap<MediaController.PhotoEntry, Boolean> photoRotate = new WeakHashMap<>();
     private class GroupCalculator {
 
         public ArrayList<MessageObject.GroupedMessagePosition> posArray = new ArrayList<>();

@@ -29,6 +29,8 @@ import org.telegram.ui.DialogsActivity;
 import java.util.ArrayList;
 import java.util.Locale;
 
+import tw.nekomimi.nekogram.NekoConfig;
+
 public class DialogCellTags {
 
     private final View parentView;
@@ -46,6 +48,7 @@ public class DialogCellTags {
 
         public int filterId;
         public int colorId;
+        public String filterName;
 
         Text text;
         int color;
@@ -74,6 +77,7 @@ public class DialogCellTags {
             Tag tag = new Tag();
             tag.filterId = filter.id;
             tag.colorId = filter.color;
+            tag.filterName = filter.name;
 
             CharSequence text = new SpannableStringBuilder((filter.name == null ? "" : filter.name).toUpperCase());
             tag.text = new Text(text, 10, AndroidUtilities.bold()).supportAnimatedEmojis(view);
@@ -84,7 +88,9 @@ public class DialogCellTags {
             tag.width = dp(2 * padDp) + (int) tag.text.getCurrentWidth();
             tag.textHeight = (int) tag.text.getHeight();
 
-            tag.colorKey = Theme.keys_avatar_nameInMessage[filter.color % Theme.keys_avatar_nameInMessage.length];
+            // folders created without premium carry no server color (color < 0): derive a stable one from the id
+            final int colorIndex = filter.color >= 0 ? filter.color : (filter.id & 0x7fffffff);
+            tag.colorKey = Theme.keys_avatar_nameInMessage[colorIndex % Theme.keys_avatar_nameInMessage.length];
             tag.hasColorKey = true;
             tag.color = Theme.getColor(tag.colorKey);
 
@@ -107,13 +113,19 @@ public class DialogCellTags {
         final AccountInstance account = AccountInstance.getInstance(currentAccount);
         final MessagesController controller = MessagesController.getInstance(currentAccount);
 
-        if (!(controller.folderTags && account.getUserConfig().isPremiumOrLocal())) {
+        // local opt-in: everyone can see folder tags, computed on device instead of server-synced premium tags
+        if (!(NekoConfig.showFolderTags.Bool() || controller.folderTags && account.getUserConfig().isPremiumOrLocal())) {
             final boolean wasEmpty = tags.isEmpty();
             tags.clear();
             return !wasEmpty;
         }
 
         ArrayList<MessagesController.DialogFilter> allFilters = controller.dialogFilters;
+        if (allFilters == null) {
+            final boolean wasEmpty = tags.isEmpty();
+            tags.clear();
+            return !wasEmpty;
+        }
         MessagesController.DialogFilter currentFilter = null;
         if (dialogsType == DialogsActivity.DIALOGS_TYPE_FOLDER1) {
             currentFilter = controller.selectedDialogFilter[0];
@@ -128,7 +140,7 @@ public class DialogCellTags {
         ) {
             for (int i = 0; i < allFilters.size(); ++i) {
                 MessagesController.DialogFilter filter = allFilters.get(i);
-                if (filter == null || filter == currentFilter || filter.color < 0)
+                if (filter == null || filter == currentFilter || filter.isDefault() || filter.name == null || filter.name.length() == 0)
                     continue;
                 if (filter.includesDialog(account, dialogId)) {
                     filters.add(filter);
@@ -153,7 +165,7 @@ public class DialogCellTags {
                 changed = true;
                 tags.remove(i);
                 i--;
-            } else if (filter.color != tag.colorId || filter.name != null && tag.text != null && filter.name.length() != tag.text.getText().length()) {
+            } else if (filter.color != tag.colorId || !TextUtils.equals(filter.name, tag.filterName)) {
                 tags.set(i, Tag.fromFilter(parentView, currentAccount, filter));
                 changed = true;
             }
@@ -200,8 +212,8 @@ public class DialogCellTags {
     public void draw(Canvas canvas, int width) {
         canvas.clipRect(0, 0, width, dp(Tag.heightDp));
         AndroidUtilities.rectTmp.set(0, 0, width, dp(Tag.heightDp));
-        canvas.saveLayerAlpha(AndroidUtilities.rectTmp, 0xFF, Canvas.ALL_SAVE_FLAG);
-//        canvas.save();
+        // opaque saveLayer would allocate a whole offscreen layer for every row on every frame
+        canvas.save();
         if (LocaleController.isRTL) {
             canvas.translate(width, 0);
         }

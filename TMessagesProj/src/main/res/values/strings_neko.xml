@@ -7,6 +7,8 @@
     <string name="DisableAllAnimations">Disable all UI animations</string>
     <string name="RegexFiltersMatchSender">Match sender and chat IDs</string>
     <string name="RegexFiltersMatchSenderNotice">Regex filters will also match &lt;from&gt;sender_id&lt;/from&gt; and &lt;chat&gt;dialog_id&lt;/chat&gt; tags appended to each message.</string>
+    <string name="ShowFolderTags">Show folder tags</string>
+    <string name="ShowFolderTagsNotice">Show the folders each chat belongs to in All chats, and the other folders it belongs to inside a folder. Works without Telegram Premium.</string>
     <string name="HidePhone">Hide Phone Number</string>
     <string name="DeleteAllFromSelf">Delete My Messages</string>
     <string name="DeleteAllFromSelfAlert">Warning! This will **delete all messages from you** in this chat for **all** participants.</string>

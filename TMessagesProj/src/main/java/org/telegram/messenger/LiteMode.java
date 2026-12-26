@@ -132,6 +132,13 @@ public class LiteMode {
         return powerSaverLevel >= 100 || batteryLevel >= 0 && batteryLevel <= powerSaverLevel;
     }
 
+    public static boolean isPowerSavingActive() {
+        if (!loaded) {
+            loadPreference();
+        }
+        return powerSaverLevel > 0 && isBatteryLow(getBatteryLevel());
+    }
+
     // returns the cached level (-1 if unknown); BatteryReceiver is the main source, BatteryManager is only queried in background
     public static int getBatteryLevel() {
         final long time = SystemClock.elapsedRealtime();

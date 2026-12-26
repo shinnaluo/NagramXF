@@ -29,6 +29,7 @@ import org.telegram.messenger.FileRefController;
 import org.telegram.messenger.ImageLocation;
 import org.telegram.messenger.LocaleController;
 import org.telegram.messenger.MediaController;
+import org.telegram.messenger.LiteMode;
 import org.telegram.messenger.MediaDataController;
 import org.telegram.messenger.MessageObject;
 import org.telegram.messenger.MessagesController;
@@ -469,6 +470,7 @@ public class StoriesController {
         MessagesController.getInstance(currentAccount).putChats(storiesResponse.chats, fromCache);
 
         final int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
+        preloadPeerBudget = MAX_PRELOAD_PEERS;
         for (int i = 0; i < storiesResponse.peer_stories.size(); i++) {
             TL_stories.PeerStories userStories = storiesResponse.peer_stories.get(i);
             final long dialogId = DialogObject.getPeerDialogId(userStories.peer);
@@ -598,12 +600,20 @@ public class StoriesController {
         return FileLoader.getInstance(currentAccount).isLoadingFile(name) || new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_CACHE), (dot > 0 ? name.substring(0, dot) : name) + ".temp").exists();
     }
 
+    // how many peers we are willing to prefetch per list refresh
+    private static final int MAX_PRELOAD_PEERS = 12;
+    private int preloadPeerBudget = MAX_PRELOAD_PEERS;
+
     private static boolean isFullyCached(int currentAccount, TLRPC.Document document) {
         String name = FileLoader.getAttachFileName(document);
         return new File(FileLoader.getDirectory(FileLoader.MEDIA_DIR_STORIES), name).exists() || FileLoader.getInstance(currentAccount).getPathToAttach(document, true).exists();
     }
 
     public void preloadUserStories(TL_stories.PeerStories userStories) {
+        if (LiteMode.isPowerSavingActive() || preloadPeerBudget <= 0) {
+            return;
+        }
+        preloadPeerBudget--;
         int preloadPosition = 0;
         for (int i = 0; i < userStories.stories.size(); i++) {
             if (userStories.stories.get(i).id > userStories.max_read_id) {
@@ -641,7 +651,7 @@ public class StoriesController {
         } else {
             TLRPC.Photo photo = storyItem.media == null ? null : storyItem.media.photo;
             if (photo != null && photo.sizes != null) {
-                TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, Integer.MAX_VALUE);
+                TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 1280);
                 FileLoader.getInstance(currentAccount).loadFile(ImageLocation.getForPhoto(size, photo), storyItem, "jpg", FileLoader.PRIORITY_LOW, 1);
             }
         }

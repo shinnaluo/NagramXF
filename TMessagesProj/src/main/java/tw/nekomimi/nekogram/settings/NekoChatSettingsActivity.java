@@ -202,6 +202,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     private final AbstractConfigCell disableZalgoSymbolsRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getZalgoFilter(), getString(R.string.ZalgoFilterNotice)));
     private final AbstractConfigCell hideJoinServiceMessagesRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.hideJoinServiceMessages));
     private final AbstractConfigCell disableAllAnimationsRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.disableAllAnimations));
+    private final AbstractConfigCell showFolderTagsRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.showFolderTags, getString(R.string.ShowFolderTagsNotice)));
     private final AbstractConfigCell leftButtonActionRow = cellGroup.appendCell(new ConfigCellSelectBox(null, NaConfig.INSTANCE.getLeftBottomButton(), new String[]{
             getString(R.string.NoQuoteForward),
             getString(R.string.Reply),
@@ -658,6 +659,9 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
                 final boolean disabled = (boolean) newValue;
                 SharedConfig.setAnimationsEnabled(!disabled);
                 MessagesController.getGlobalMainSettings().edit().putBoolean("view_animations", !disabled).apply();
+            } else if (key.equals(NekoConfig.showFolderTags.getKey())) {
+                // tags are computed per dialog cell: refresh the list so every row picks up the new state
+                getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
             } else if (key.equals(NekoConfig.disableProximityEvents.getKey())) {
                 MediaController.getInstance().recreateProximityWakeLock();
             } else if (key.equals(NekoConfig.showSeconds.getKey())

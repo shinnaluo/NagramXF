@@ -456,21 +456,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     }
 
     private void checkUnreadCount(boolean animated) {
-        if (tabsView == null || tabs == null) {
-            return;
-        }
-
-        int chatsTabIndex = getTabIndex(MainTabsConfigManager.TabType.CHATS);
-        if (chatsTabIndex >= 0 && chatsTabIndex < tabs.length && tabs[chatsTabIndex] != null) {
-            final int unreadCount = MessagesStorage.getInstance(currentAccount).getMainUnreadCount();
-            if (unreadCount > 0) {
-                final String unreadCountFmt = LocaleController.formatNumber(unreadCount, ',');
-                tabs[chatsTabIndex].setCounter(unreadCountFmt, false, animated);
-            } else {
-                tabs[chatsTabIndex].setCounter(null, false, animated);
-            }
-        }
-
+        // the bottom bar chats button carries no unread counter any more (nothing writes one), so there is
+        // nothing to clear here: only the feed tab still keeps a badge, and it is refreshed in one place
         checkFeedTabUnread(animated);
     }
 
@@ -1002,7 +989,6 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
         tabsView.requestLayout();
         checkUnreadCount(false);
         checkContactsTabBadge();
-        checkFeedTabUnread();
         if (hiddenStateChanged && fragmentView != null) {
             fragmentView.requestApplyInsets();
         }
@@ -1134,10 +1120,8 @@ public class MainTabsActivity extends ViewPagerActivity implements NotificationC
     public void didReceivedNotification(int id, int account, Object... args) {
         if (id == NotificationCenter.notificationsCountUpdated || id == NotificationCenter.updateInterfaces) {
             boolean animated = fragmentView != null && fragmentView.isAttachedToWindow();
+            // checkUnreadCount already refreshes the feed badge, so it must not be queried twice per notification
             checkUnreadCount(animated);
-            if (id == NotificationCenter.updateInterfaces) {
-                checkFeedTabUnread(animated);
-            }
         } else if (id == NotificationCenter.appUpdateLoading) {
             if (updateLayout != null) {
                 updateLayout.updateFileProgress(null);

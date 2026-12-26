@@ -1328,6 +1328,9 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     int thumbSize;
 
+    // a 44dp preview never needs a full-screen sized thumb source
+    private final static int DIALOG_THUMB_MAX_SIZE = 320;
+
 
     // BADGE_SIZE = BADGE_TEXT_PADDING * 2 + BADGE_TEXT_MIN_WIDTH;
     private static final float BADGE_SIZE = 20.666f;
@@ -6033,7 +6036,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (smallThumb == null) {
             smallThumb = FileLoader.getClosestPhotoSizeWithSize(photoThumbs, 40);
         }
-        TLRPC.PhotoSize bigThumb = FileLoader.getClosestPhotoSizeWithSize(photoThumbs, AndroidUtilities.getPhotoSize(), false, null, true);
+        TLRPC.PhotoSize bigThumb = FileLoader.getClosestPhotoSizeWithSize(photoThumbs, DIALOG_THUMB_MAX_SIZE, false, null, true);
         if (smallThumb == bigThumb) {
             bigThumb = null;
         }
@@ -6074,7 +6077,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (smallThumb == null) {
             smallThumb = FileLoader.getClosestPhotoSizeWithSize(photoThumbs, 40);
         }
-        TLRPC.PhotoSize bigThumb = FileLoader.getClosestPhotoSizeWithSize(photoThumbs, AndroidUtilities.getPhotoSize(), false, null, true);
+        TLRPC.PhotoSize bigThumb = FileLoader.getClosestPhotoSizeWithSize(photoThumbs, DIALOG_THUMB_MAX_SIZE, false, null, true);
         if (smallThumb == bigThumb) {
             bigThumb = null;
         }

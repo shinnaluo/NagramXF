@@ -392,6 +392,15 @@ public class AnimatedEmojiDrawable extends Drawable {
             }
         }
 
+        // the map lives as long as the process, so keep it bounded instead of growing with every emoji seen
+        private static final int DOCUMENT_CACHE_LIMIT = 2000;
+
+        private void ensureCacheRoom(int incoming) {
+            if (emojiDocumentsCache != null && emojiDocumentsCache.size() + incoming > DOCUMENT_CACHE_LIMIT) {
+                emojiDocumentsCache.clear();
+            }
+        }
+
         public void putDocument(TLRPC.Document document) {
             if (document == null) {
                 return;
@@ -400,6 +409,7 @@ public class AnimatedEmojiDrawable extends Drawable {
                 if (emojiDocumentsCache == null) {
                     emojiDocumentsCache = new HashMap<>();
                 }
+                ensureCacheRoom(1);
                 emojiDocumentsCache.put(document.id, document);
             }
         }
@@ -411,6 +421,7 @@ public class AnimatedEmojiDrawable extends Drawable {
                 if (emojiDocumentsCache == null) {
                     emojiDocumentsCache = new HashMap<>();
                 }
+                ensureCacheRoom(documents.size());
                 for (TLRPC.Document d : documents) {
                     emojiDocumentsCache.put(d.id, d);
                 }

@@ -7,6 +7,8 @@
     <string name="DisableAllAnimations">关闭全部界面动画</string>
     <string name="RegexFiltersMatchSender">按发送者/会话 ID 匹配</string>
     <string name="RegexFiltersMatchSenderNotice">开启后每条消息会附带 &lt;from&gt;发送者ID&lt;/from&gt; 与 &lt;chat&gt;会话ID&lt;/chat&gt; 标签供正则匹配。</string>
+    <string name="ShowFolderTags">显示分组标签</string>
+    <string name="ShowFolderTagsNotice">在「所有」列表显示每个会话所属的分组；进入某个分组后，显示它同时所属的其他分组。无需 Telegram 会员。</string>
     <string name="HidePhone">隐藏手机号码</string>
     <string name="DeleteAllFromSelf">删除自己所有消息</string>
     <string name="DeleteAllFromSelfAlert">警告！这将为此聊天中的 **所有人** 删除 **你发出的所有消息**。</string>

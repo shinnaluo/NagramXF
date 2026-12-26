@@ -83,6 +83,8 @@ public class NekoConfig {
     public static ConfigItem hideJoinServiceMessages = addConfig("HideJoinServiceMessages", configTypeBool, false);
     public static ConfigItem disableAllAnimations = addConfig("DisableAllAnimations", configTypeBool, false);
     public static ConfigItem regexFiltersMatchSender = addConfig("RegexFiltersMatchSender", configTypeBool, false);
+    // folder tags in the chat list for every account, computed on device (the official feature needs Telegram Premium)
+    public static ConfigItem showFolderTags = addConfig("ShowFolderTags", configTypeBool, true);
     public static ConfigItem tabletMode = addConfig("TabletMode", configTypeInt, 0);
 
     public static ConfigItem typeface = addConfig("TypefaceUseDefault", configTypeBool, false);
