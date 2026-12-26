@@ -618,7 +618,10 @@ public class StoriesController {
         if (LiteMode.isPowerSavingActive() || preloadPeerBudget <= 0) {
             return;
         }
-        preloadPeerBudget--;
+        // a peer with no story at all (live-only / hidden entry) must not take a slot from the budget
+        if (userStories.stories.isEmpty()) {
+            return;
+        }
         int preloadPosition = 0;
         for (int i = 0; i < userStories.stories.size(); i++) {
             if (userStories.stories.get(i).id > userStories.max_read_id) {
@@ -626,38 +629,43 @@ public class StoriesController {
                 break;
             }
         }
-        if (userStories.stories.isEmpty()) {
-            return;
-        }
         long dialogId = DialogObject.getPeerDialogId(userStories.peer);
-        preloadStory(dialogId, userStories.stories.get(preloadPosition));
+        boolean loaded = preloadStory(dialogId, userStories.stories.get(preloadPosition));
         if (preloadPosition > 0) {
-            preloadStory(dialogId, userStories.stories.get(preloadPosition - 1));
+            loaded |= preloadStory(dialogId, userStories.stories.get(preloadPosition - 1));
         }
         if (preloadPosition < userStories.stories.size() - 1) {
-            preloadStory(dialogId, userStories.stories.get(preloadPosition + 1));
+            loaded |= preloadStory(dialogId, userStories.stories.get(preloadPosition + 1));
+        }
+        // charge the budget only for peers we really queued files for, otherwise peers that need
+        // nothing silently shrink the prefetch window of the ones that do
+        if (loaded) {
+            preloadPeerBudget--;
         }
     }
 
-    private void preloadStory(long dialogId, TL_stories.StoryItem storyItem) {
+    private boolean preloadStory(long dialogId, TL_stories.StoryItem storyItem) {
         if (storyItem.attachPath != null) {
-            return;
+            return false;
         }
         boolean canPreloadStories = DownloadController.getInstance(currentAccount).canPreloadStories();
         if (!canPreloadStories) {
-            return;
+            return false;
         }
         boolean isVideo = storyItem.media != null && MessageObject.isVideoDocument(storyItem.media.getDocument());
         storyItem.dialogId = dialogId;
+        boolean loaded = false;
         if (isVideo) {
             TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.getDocument().thumbs, 1000);
             FileLoader.getInstance(currentAccount).loadFile(getStoryVideoDocument(currentAccount, storyItem), storyItem, FileLoader.PRIORITY_LOW, 1);
             FileLoader.getInstance(currentAccount).loadFile(ImageLocation.getForDocument(size, storyItem.media.getDocument()), storyItem, "jpg", FileLoader.PRIORITY_LOW, 1);
+            loaded = true;
         } else {
             TLRPC.Photo photo = storyItem.media == null ? null : storyItem.media.photo;
             if (photo != null && photo.sizes != null) {
                 TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(photo.sizes, 1280);
                 FileLoader.getInstance(currentAccount).loadFile(ImageLocation.getForPhoto(size, photo), storyItem, "jpg", FileLoader.PRIORITY_LOW, 1);
+                loaded = true;
             }
         }
         if (storyItem.media_areas != null) {
@@ -668,6 +676,7 @@ public class StoriesController {
                 }
             }
         }
+        return loaded;
     }
 
     public void uploadStory(StoryEntry entry, boolean count) {

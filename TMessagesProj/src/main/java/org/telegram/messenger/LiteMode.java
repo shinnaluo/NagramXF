@@ -96,6 +96,9 @@ public class LiteMode {
 
     private static int powerSaverLevel;
     private static boolean lastPowerSaverApplied;
+    // the state whose flags are actually in effect on screen, which differs from
+    // lastPowerSaverApplied while a coalesced reload is still pending
+    private static boolean powerSaverFlagsApplied;
 
     private static int value;
     private static boolean loaded;
@@ -108,18 +111,26 @@ public class LiteMode {
         if (!loaded) {
             loadPreference();
         }
-        if (!ignorePowerSaving) {
-            if (powerSaverLevel > 0 && isBatteryLow(getBatteryLevel())) {
-                if (!lastPowerSaverApplied) {
-                    onPowerSaverApplied(lastPowerSaverApplied = true);
-                }
-                return PRESET_POWER_SAVER;
-            }
-            if (lastPowerSaverApplied) {
-                onPowerSaverApplied(lastPowerSaverApplied = false);
-            }
+        if (!ignorePowerSaving && lastPowerSaverApplied) {
+            return PRESET_POWER_SAVER;
         }
         return value;
+    }
+
+    /**
+     * Recomputes whether the power saver has to be applied and fires the transition once.
+     * The state is kept by this method instead of inside {@link #getValue(boolean)}: getValue is the
+     * hottest call of the app (every cell asks {@link #isEnabled(int)} while drawing), and the battery
+     * level cannot change between two draws, so a clock read per call is pure overhead.
+     */
+    private static void recomputePowerSaverApplied() {
+        if (!loaded) {
+            loadPreference();
+        }
+        final boolean applied = powerSaverLevel > 0 && isBatteryLow(getBatteryLevel());
+        if (applied != lastPowerSaverApplied) {
+            onPowerSaverApplied(lastPowerSaverApplied = applied);
+        }
     }
 
     private static final long BATTERY_LEVEL_QUERY_INTERVAL = 60 * 1000;
@@ -174,7 +185,7 @@ public class LiteMode {
         }
         lastBatteryLevel = level;
         // check power saver applied
-        AndroidUtilities.runOnUIThread(() -> getValue(false));
+        AndroidUtilities.runOnUIThread(LiteMode::recomputePowerSaverApplied);
     }
 
     private static void onBatteryChanged(Intent intent) {
@@ -356,6 +367,7 @@ public class LiteMode {
         }
         powerSaverLevel = preferences.getInt("lite_mode_battery_level", batteryDefaultValue);
         loaded = true;
+        recomputePowerSaverApplied();
     }
 
     public static void savePreference() {
@@ -369,25 +381,35 @@ public class LiteMode {
         return powerSaverLevel;
     }
 
-    public static void setPowerSaverLevel(int value) {
+    public static void setPowerSaverLevel(int value, boolean persist) {
         powerSaverLevel = MathUtils.clamp(value, 0, 100);
-        savePreference();
+        // while the settings slider is being dragged, persisting would rewrite the whole main
+        // preferences file on every step; the final step and onFragmentDestroy both save instead
+        if (persist) {
+            savePreference();
+        }
 
         // check power saver applied
-        getValue(false);
+        recomputePowerSaverApplied();
     }
 
     public static boolean isPowerSaverApplied() {
-        getValue(false);
+        if (!loaded) {
+            loadPreference();
+        }
         return lastPowerSaverApplied;
     }
 
+    private static final long POWER_SAVER_RELOAD_DELAY = 400;
+
+    private static final Runnable applyPowerSaverFlagsRunnable = LiteMode::applyPowerSaverFlags;
+
     private static void onPowerSaverApplied(boolean powerSaverApplied) {
-        if (powerSaverApplied) {
-            onFlagsUpdate(getValue(true), PRESET_POWER_SAVER);
-        } else {
-            onFlagsUpdate(PRESET_POWER_SAVER, getValue(true));
-        }
+        // rebuilding every emoji drawable, the wallpaper and the glass settings is expensive, and the
+        // battery threshold slider in settings flips this state on every step that crosses the current
+        // battery level, so the reload is coalesced instead of running the whole batch on each flip
+        AndroidUtilities.cancelRunOnUIThread(applyPowerSaverFlagsRunnable);
+        AndroidUtilities.runOnUIThread(applyPowerSaverFlagsRunnable, POWER_SAVER_RELOAD_DELAY);
         if (onPowerSaverAppliedListeners != null) {
             AndroidUtilities.runOnUIThread(() -> {
                 Iterator<Utilities.Callback<Boolean>> i = onPowerSaverAppliedListeners.iterator();
@@ -398,6 +420,19 @@ public class LiteMode {
                     }
                 }
             });
+        }
+    }
+
+    private static void applyPowerSaverFlags() {
+        if (powerSaverFlagsApplied == lastPowerSaverApplied) {
+            // the state flipped back and forth while the reload was pending, the flags on screen are right
+            return;
+        }
+        powerSaverFlagsApplied = lastPowerSaverApplied;
+        if (powerSaverFlagsApplied) {
+            onFlagsUpdate(getValue(true), PRESET_POWER_SAVER);
+        } else {
+            onFlagsUpdate(PRESET_POWER_SAVER, getValue(true));
         }
     }
 

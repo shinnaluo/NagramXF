@@ -11,9 +11,7 @@ package org.telegram.messenger;
 import org.telegram.messenger.simbinding.SimBindController;
 import android.annotation.SuppressLint;
 import android.app.Activity;
-import android.app.AlarmManager;
 import android.app.Application;
-import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
@@ -72,7 +70,6 @@ public class ApplicationLoader extends Application {
 
     public static ApplicationLoader applicationLoaderInstance;
 
-    private static PendingIntent pendingIntent;
 
     @SuppressLint("StaticFieldLeak")
     public static volatile Context applicationContext;
@@ -328,7 +325,10 @@ public class ApplicationLoader extends Application {
             ContactsController.getInstance(a).checkAppAccount();
             DownloadController.getInstance(a);
         }
-        BillingController.getInstance().startConnection();
+        // nxf: the Play billing connection is never opened in this build: BuildVars.useInvoiceBilling() is a
+        // hardcoded `true`, so startConnection stops before billingClient.startConnection. Calling it here
+        // only built a BillingClient and parsed currencies.json at every cold start for nothing: the controller
+        // is now created lazily by the currency formatting / premium screens that actually ask for it.
         // HTML widgets: the isolated engine's process up front, after the app's own start, so that a widget's first
         // frame does not wait for it.
         AndroidUtilities.runOnUIThread(() -> Utilities.globalQueue.postRunnable(() -> {
@@ -435,8 +435,6 @@ public class ApplicationLoader extends Application {
 
 
         LauncherIconController.tryFixLauncherIconIfNeeded();
-        ProxyRotationController.init();
-        ProxyPingController.init();
     }
 
     private static void installPluginCrashHandler() {
@@ -583,14 +581,12 @@ public class ApplicationLoader extends Application {
                         applicationContext.startService(new Intent(applicationContext, NotificationsService.class));
                     }
 
-                    Log.d("TFOSS", "Trying to start push service every 10 minutes");
-                    // Telegram-FOSS: unconditionally enable push service
-                    AlarmManager am = (AlarmManager) applicationContext.getSystemService(Context.ALARM_SERVICE);
-                    Intent i = new Intent(applicationContext, NotificationsService.class);
-                    pendingIntent = PendingIntent.getBroadcast(applicationContext, 0, i, PendingIntent.FLAG_IMMUTABLE);
-
-                    am.cancel(pendingIntent);
-                    am.setInexactRepeating(AlarmManager.RTC_WAKEUP, System.currentTimeMillis(), 10 * 60 * 1000, pendingIntent);
+                    // nxf: 原来这里还有一条「每 10 分钟用闹钟重启推送服务」的 RTC_WAKEUP 闹钟，但它的
+                    // PendingIntent 是 getBroadcast 指向 Service 组件的——广播永远不会被投递，闹钟只是
+                    // 每 10 分钟把设备唤醒一次然后什么都不做；而且关闭推送时 cancel 用的是 getService
+                    // 构造的另一个 PendingIntent，两者不相等，一旦开启过就连取消也取消不掉。
+                    // 既然这条保活从来没生效过，整段连同 pendingIntent 字段一起删掉，推送服务的生命周期
+                    // 交给 startService/stopService 与 NotificationsService 自己负责。
                 } catch (Throwable e) {
                     Log.e("TFOSS", "Failed to start push service");
                 }
@@ -598,13 +594,6 @@ public class ApplicationLoader extends Application {
 
         } else AndroidUtilities.runOnUIThread(() -> {
             applicationContext.stopService(new Intent(applicationContext, NotificationsService.class));
-
-            PendingIntent pintent = PendingIntent.getService(applicationContext, 0, new Intent(applicationContext, NotificationsService.class), PendingIntent.FLAG_MUTABLE);
-            AlarmManager alarm = (AlarmManager)applicationContext.getSystemService(Context.ALARM_SERVICE);
-            alarm.cancel(pintent);
-            if (pendingIntent != null) {
-                alarm.cancel(pendingIntent);
-            }
         });
     }
 

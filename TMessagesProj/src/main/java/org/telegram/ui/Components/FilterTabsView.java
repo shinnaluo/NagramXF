@@ -387,7 +387,11 @@ public class FilterTabsView extends FrameLayout {
                     textPaint.setColor(ColorUtils.blendARGB(color1, color2, animationValue));
                 }
             }
-            emojiColorFilter = new PorterDuffColorFilter(textPaint.getColor(), PorterDuff.Mode.SRC_IN);
+            final int currentEmojiColor = textPaint.getColor();
+            if (currentEmojiColor != emojiColorFilterColor) {
+                emojiColorFilter = new PorterDuffColorFilter(currentEmojiColor, PorterDuff.Mode.SRC_IN);
+                emojiColorFilterColor = currentEmojiColor;
+            }
 
             float counterWidth;
             int countWidth;
@@ -398,12 +402,14 @@ public class FilterTabsView extends FrameLayout {
             boolean animateCounterReplace = animateFromTabCount > 0 && currentTab.counter > 0 && animateTabCounter;
 
             if (currentTab.counter > 0 || animateCounterRemove) {
-                if (animateCounterRemove) {
-                    counterText = String.format("%d", animateFromTabCount);
-                } else {
-                    counterText = String.format("%d", currentTab.counter);
+                final int counterValue = animateCounterRemove ? animateFromTabCount : currentTab.counter;
+                if (counterTextCache == null || counterTextCacheValue != counterValue) {
+                    counterTextCache = String.format("%d", counterValue);
+                    counterTextCacheValue = counterValue;
+                    counterWidthCache = (int) Math.ceil(textCounterPaint.measureText(counterTextCache));
                 }
-                counterWidth = (int) Math.ceil(textCounterPaint.measureText(counterText));
+                counterText = counterTextCache;
+                counterWidth = counterWidthCache;
                 countWidth = (int) Math.max(dp(TAB_COUNTER_HEIGHT - 10), counterWidth) + dp(10);
             } else {
                 counterText = null;
@@ -486,9 +492,11 @@ public class FilterTabsView extends FrameLayout {
                     android.graphics.Rect bounds = new android.graphics.Rect(0, 0, emoticonSize, emoticonSize);
                     icon = getResources().getDrawable(FolderIconHelper.getTabIcon(currentTab.id != getDefaultTabId() ? currentTab.emoticon:"\uD83D\uDCAC")).mutate();
                     icon.setBounds(bounds);
+                    iconTintColor = Integer.MIN_VALUE;
                 }
-                if (icon != null) {
-                    icon.setTint(textPaint.getColor());
+                if (icon != null && iconTintColor != textPaint.getColor()) {
+                    iconTintColor = textPaint.getColor();
+                    icon.setTint(iconTintColor);
                 }
                 iconX = (int) ((getMeasuredWidth() - tabWidth) / 2f);
                 if (animateIconX) {
@@ -901,6 +909,11 @@ public class FilterTabsView extends FrameLayout {
     private final Paint deletePaint = new TextPaint(Paint.ANTI_ALIAS_FLAG);
     private final Paint counterPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
     private ColorFilter emojiColorFilter = new PorterDuffColorFilter(0, PorterDuff.Mode.SRC_IN);
+    private int emojiColorFilterColor = Integer.MIN_VALUE;
+    private int iconTintColor = Integer.MIN_VALUE;
+    private String counterTextCache;
+    private int counterTextCacheValue = -1;
+    private int counterWidthCache;
 
     private final ArrayList<Tab> tabs = new ArrayList<>();
 

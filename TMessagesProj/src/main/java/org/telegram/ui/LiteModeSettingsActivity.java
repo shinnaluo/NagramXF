@@ -90,6 +90,10 @@ public class LiteModeSettingsActivity extends BaseFragment {
 
     private int FLAGS_CHAT;
 
+    // nxf: onFragmentDestroy 过去无条件对全场表情与壁纸做一次重载；没改过任何开关就退出（看一眼就走）
+    // 也要付这笔账。这里只记录「真的动过开关」，退出时按它决定要不要重载。
+    private boolean liteFlagsChanged;
+
     @Override
     protected boolean useSimpleActionBar() {
         return true;
@@ -148,6 +152,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 }
                 boolean value = LiteMode.isEnabledSetting(item.flags);
                 LiteMode.toggleFlag(item.flags, !value);
+                liteFlagsChanged = true;
                 updateValues();
             } else if (item.viewType == VIEW_TYPE_SWITCH2) {
                 if (item.type == SWITCH_TYPE_SMOOTH_TRANSITIONS) {
@@ -759,7 +764,7 @@ public class LiteModeSettingsActivity extends BaseFragment {
                 public void onSeekBarDrag(boolean stop, float progress) {
                     int newValue = Math.round(progress * 100F);
                     if (newValue != LiteMode.getPowerSaverLevel()) {
-                        LiteMode.setPowerSaverLevel(newValue);
+                        LiteMode.setPowerSaverLevel(newValue, stop);
                         updateValues();
                         updateInfo();
 
@@ -768,6 +773,9 @@ public class LiteModeSettingsActivity extends BaseFragment {
                                 if (!NekoConfig.disableVibration.Bool()) performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP, HapticFeedbackConstants.FLAG_IGNORE_VIEW_SETTING);
                             } catch (Exception e) {}
                         }
+                    } else if (stop) {
+                        // the guard above skips a repeated value, but the end of a drag still has to land on disk
+                        LiteMode.savePreference();
                     }
                 }
                 @Override
@@ -1111,9 +1119,17 @@ public class LiteModeSettingsActivity extends BaseFragment {
     @Override
     public void onFragmentDestroy() {
         super.onFragmentDestroy();
+        // closing this page with the back button destroys it without onBecomeFullyHidden (the framework
+        // only calls that when the page is covered by another one), so the listener added in
+        // onBecomeFullyVisible used to stay in LiteMode's static set and kept the whole fragment with
+        // its list, adapter and cells alive for the rest of the process, and every power saver
+        // transition later ran updateValues on those dead views
+        LiteMode.removeOnPowerSaverAppliedListener(onPowerAppliedChange);
         LiteMode.savePreference();
-        AnimatedEmojiDrawable.updateAll();
-        Theme.reloadWallpaper(true);
+        if (liteFlagsChanged) {
+            AnimatedEmojiDrawable.updateAll();
+            Theme.reloadWallpaper(true);
+        }
     }
 
     @Override

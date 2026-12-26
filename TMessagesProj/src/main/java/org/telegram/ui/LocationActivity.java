@@ -43,8 +43,6 @@ import android.opengl.GLES20;
 import android.opengl.GLSurfaceView;
 import android.os.Build;
 import android.text.TextUtils;
-import android.text.Html;
-import android.text.method.LinkMovementMethod;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -197,7 +195,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     private ActionBarMenuItem otherItem;
     private ChatActivity parentFragment;
 
-    private TextView attributionOverlay;
     /** The size of the glass of the map's buttons; their views are larger by the glass padding on each side. */
     private static final int MAP_BUTTON_DP = 46;
     private static final int MAP_BUTTON_PADDING_DP = 6;
@@ -251,7 +248,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     private boolean searchWas;
     private boolean searchInProgress;
 
-    private boolean wasResults;
     private boolean mapsInitialized;
     private boolean onResumeCalled;
 
@@ -284,11 +280,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
     private final static int map_list_menu_map = 2;
     private final static int map_list_menu_satellite = 3;
     private final static int map_list_menu_hybrid = 4;
-
-    // OSM
-    private final static int map_list_menu_osm = 2;
-    private final static int map_list_menu_wiki = 3;
-    private final static int map_list_menu_cartodark = 4;
 
     public final static int LOCATION_TYPE_SEND = 0;
     public final static int LOCATION_TYPE_SEND_WITH_LIVE = 1;
@@ -1722,15 +1713,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         }
     }
 
-    private TextView getAttributionOverlay(Context context) {
-        attributionOverlay = new TextView(context);
-        attributionOverlay.setText(Html.fromHtml("© <a href=\"https://www.openstreetmap.org/copyright\">OpenStreetMap</a> contributors"));
-        attributionOverlay.setShadowLayer(1, -1, -1, Color.WHITE);
-        attributionOverlay.setLinksClickable(true);
-        attributionOverlay.setMovementMethod(LinkMovementMethod.getInstance());
-        return attributionOverlay;
-    }
-
     private Bitmap createUserBitmap(LiveLocation liveLocation) {
         Bitmap result = null;
         try {
@@ -2802,24 +2784,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
         return messages != null;
     }
 
-    private double bearingBetweenLocations(IMapsProvider.LatLng latLng1, IMapsProvider.LatLng latLng2) {
-        double lat1 = latLng1.latitude * Math.PI / 180;
-        double long1 = latLng1.longitude * Math.PI / 180;
-        double lat2 = latLng2.latitude * Math.PI / 180;
-        double long2 = latLng2.longitude * Math.PI / 180;
-        double dLon = (long2 - long1);
-
-        double y = Math.sin(dLon) * Math.cos(lat2);
-        double x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
-
-        double brng = Math.atan2(y, x);
-
-        brng = Math.toDegrees(brng);
-        brng = (brng + 360) % 360;
-
-        return brng;
-    }
-
     @SuppressWarnings("unchecked")
     @Override
     public void didReceivedNotification(int id, int account, Object... args) {
@@ -3072,12 +3036,6 @@ public class LocationActivity extends BaseFragment implements NotificationCenter
 
     public void setChatActivity(ChatActivity chatActivity) {
         parentFragment = chatActivity;
-    }
-
-    private void updateSearchInterface() {
-        if (adapter != null) {
-            adapter.notifyDataSetChanged();
-        }
     }
 
     @Override

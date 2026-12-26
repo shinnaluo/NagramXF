@@ -226,25 +226,34 @@ public class LocationCell extends FrameLayout {
         }
     }
 
-    private static FlickerLoadingView globalGradientView;
+    // 不能是 static：这个视图是用 cell 所在的 Activity 上下文（以及该页的 resourcesProvider）构造的，
+    // 一旦静态持有，第一个打开过位置选择页的 Activity 就会连着它的窗口、全部子 View 被钉在进程里，
+    // 直到进程结束；而且之后别的页面复用这唯一实例时，仍在用第一次那套 resourcesProvider 取色。
+    private FlickerLoadingView globalGradientView;
 
     @Override
     protected void onDraw(Canvas canvas) {
-        if (globalGradientView == null) {
-            globalGradientView = new FlickerLoadingView(getContext(), resourcesProvider);
-            globalGradientView.setIsSingleCell(true);
+        // enterAlpha 只在这行还没加载出结果时小于 1（占位骨架），加载完成后正好等于 1，
+        // 此时整块渐变会被合成到 alpha=0 层上、一个像素都不显示，但 saveLayerAlpha 的离屏
+        // 层、渐变的矩阵重算和一次全尺寸 draw 仍然每帧照跑。列表滑动时每行都付这份成本，
+        // 所以和 SharedAudioCell 一样按 enterAlpha 直接跳过。
+        if (enterAlpha != 1f) {
+            if (globalGradientView == null) {
+                globalGradientView = new FlickerLoadingView(getContext(), resourcesProvider);
+                globalGradientView.setIsSingleCell(true);
+            }
+
+            int index = getParent() instanceof ViewGroup ? ((ViewGroup) getParent()).indexOfChild(this) : 0;
+            globalGradientView.setParentSize(getMeasuredWidth(), getMeasuredHeight(), -index * AndroidUtilities.dp(56));
+            globalGradientView.setViewType(FlickerLoadingView.AUDIO_TYPE);
+            globalGradientView.updateColors();
+            globalGradientView.updateGradient();
+
+            canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) ((1f - enterAlpha) * 255), Canvas.ALL_SAVE_FLAG);
+            canvas.translate(AndroidUtilities.dp(2), (getMeasuredHeight() - AndroidUtilities.dp(56)) / 2);
+            globalGradientView.draw(canvas);
+            canvas.restore();
         }
-
-        int index = getParent() instanceof ViewGroup ? ((ViewGroup) getParent()).indexOfChild(this) : 0;
-        globalGradientView.setParentSize(getMeasuredWidth(), getMeasuredHeight(), -index * AndroidUtilities.dp(56));
-        globalGradientView.setViewType(FlickerLoadingView.AUDIO_TYPE);
-        globalGradientView.updateColors();
-        globalGradientView.updateGradient();
-
-        canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) ((1f - enterAlpha) * 255), Canvas.ALL_SAVE_FLAG);
-        canvas.translate(AndroidUtilities.dp(2), (getMeasuredHeight() - AndroidUtilities.dp(56)) / 2);
-        globalGradientView.draw(canvas);
-        canvas.restore();
         super.onDraw(canvas);
 
         if (needDivider) {

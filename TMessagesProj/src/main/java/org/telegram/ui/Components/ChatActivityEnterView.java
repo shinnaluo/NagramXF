@@ -20793,6 +20793,10 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
         StaticLayout inLayout;
         StaticLayout outLayout;
 
+        StaticLayout stableLayout;
+        String stableLayoutText;
+        int stableLayoutWidth;
+
         float replaceTransition;
 
         TextPaint textPaint;
@@ -20952,7 +20956,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
 
             if (replaceTransition == 0) {
                 replaceStable.clearSpans();
-                StaticLayout staticLayout = new StaticLayout(replaceStable, textPaint, getMeasuredWidth(), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
+                StaticLayout staticLayout = getStableLayout(newString);
                 canvas.save();
                 canvas.translate(x, y - staticLayout.getHeight() / 2f);
                 staticLayout.draw(canvas);
@@ -20989,6 +20993,16 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
             if ((isRunning || replaceTransition != 0) && !externalFrameClock) {
                 invalidate();
             }
+        }
+
+        private StaticLayout getStableLayout(String text) {
+            final int width = getMeasuredWidth();
+            if (stableLayout == null || stableLayoutWidth != width || !text.equals(stableLayoutText)) {
+                stableLayout = new StaticLayout(replaceStable, textPaint, width, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
+                stableLayoutWidth = width;
+                stableLayoutText = text;
+            }
+            return stableLayout;
         }
 
         public void updateColors() {

@@ -18,7 +18,6 @@ import org.telegram.tgnet.TLRPC;
 import org.telegram.ui.ActionBar.Theme;
 import org.telegram.ui.Cells.GraySectionCell;
 import org.telegram.ui.Cells.LocationCell;
-import org.telegram.ui.Components.FlickerLoadingView;
 import org.telegram.ui.Components.RecyclerListView;
 
 import androidx.recyclerview.widget.RecyclerView;
@@ -38,15 +37,11 @@ public class LocationActivitySearchAdapter extends BaseLocationAdapter {
         this.myLocationDenied = myLocationDenied;
     }
 
-    private FlickerLoadingView globalGradientView;
     public LocationActivitySearchAdapter(Context context, Theme.ResourcesProvider resourcesProvider, boolean stories, boolean biz) {
         super(stories, biz);
 
         mContext = context;
         this.resourcesProvider = resourcesProvider;
-
-        globalGradientView = new FlickerLoadingView(context);
-        globalGradientView.setIsSingleCell(true);
     }
 
     @Override

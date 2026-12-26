@@ -41,6 +41,7 @@ import org.telegram.ui.Components.UItem;
 import org.telegram.ui.Components.UniversalAdapter;
 import org.telegram.ui.Components.UniversalRecyclerView;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.HashSet;
 
@@ -667,8 +668,12 @@ public class FeedPromptCell extends ViewGroup implements NotificationCenter.Noti
     }
 
     private boolean bare;
-    /** the chip tapped last (an anchor for its menu) */
-    public static View lastChip;
+    /** the chip tapped last (an anchor for its menu); kept weak so a promoted cell never keeps the screen alive */
+    private static WeakReference<View> lastChipRef;
+
+    public static View getLastChip() {
+        return lastChipRef == null ? null : lastChipRef.get();
+    }
     /** a chip block's start in a settings island (the header text's left edge) */
     private static final int BARE_START = org.telegram.messenger.AndroidUtilities.dp(20);
 
@@ -703,7 +708,7 @@ public class FeedPromptCell extends ViewGroup implements NotificationCenter.Noti
                 if (chip.isAttachedToWindow()) customEmoji.attach();
             }
             chip.setChecked(prompt.selected.contains(spec.id), false);
-            chip.setOnClickListener(v -> { lastChip = v; if (bound != null && bound.onChip != null) bound.onChip.run(spec.id); });
+            chip.setOnClickListener(v -> { lastChipRef = new WeakReference<>(v); if (bound != null && bound.onChip != null) bound.onChip.run(spec.id); });
         }
         for (int i = 0; i < prompt.buttons.size(); i++) {
             ButtonSpec spec = prompt.buttons.get(i);

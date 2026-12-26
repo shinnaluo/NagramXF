@@ -286,7 +286,9 @@ public class NewsSettingsActivity extends UniversalFragment implements Notificat
             block.onChip = code -> {
                 if (code.equals(NewsTranslator.target(currentAccount))) return;
                 if (NewsActivity.CHIP_MORE.equals(code)) {
-                    NewsLanguageMenu.showMulti(this, FeedPromptCell.lastChip, NewsTranslator.target(currentAccount), skipped, set -> {
+                    final View anchor = FeedPromptCell.getLastChip();
+                    if (anchor == null) return;
+                    NewsLanguageMenu.showMulti(this, anchor, NewsTranslator.target(currentAccount), skipped, set -> {
                         skipped.clear();
                         skipped.addAll(set);
                         NewsSettings.setSkippedLanguages(currentAccount, skipped);

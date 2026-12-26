@@ -55,6 +55,15 @@ public class OtherDocumentPlaceholderDrawable extends RecyclableDrawable impleme
     private String fileSize;
     private String progress;
 
+    // the placeholder is invalidated every frame while a document downloads, so the button label and its
+    // width (text shaping is the expensive part of this draw) are resolved once per state instead of per frame
+    private String openButtonText;
+    private String cancelButtonText;
+    private String downloadButtonText;
+    private int openButtonWidth = -1;
+    private int cancelButtonWidth = -1;
+    private int downloadButtonWidth = -1;
+
     static {
         paint = new Paint();
         progressPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -161,22 +170,38 @@ public class OtherDocumentPlaceholderDrawable extends RecyclableDrawable impleme
         canvas.drawText(fileSize,(width - w) / 2, y + AndroidUtilities.dp(125), sizePaint);
 
         String button;
+        int buttonWidth;
         TextPaint paint;
         int offsetY;
         if (loaded) {
-            button = LocaleController.getString(R.string.OpenFile);
+            if (openButtonText == null) {
+                openButtonText = LocaleController.getString(R.string.OpenFile);
+                openButtonWidth = (int) Math.ceil(openPaint.measureText(openButtonText));
+            }
+            button = openButtonText;
+            buttonWidth = openButtonWidth;
             paint = openPaint;
             offsetY = 0;
         } else {
             if (loading) {
-                button = LocaleController.getString(R.string.Cancel).toUpperCase();
+                if (cancelButtonText == null) {
+                    cancelButtonText = LocaleController.getString(R.string.Cancel).toUpperCase();
+                    cancelButtonWidth = (int) Math.ceil(buttonPaint.measureText(cancelButtonText));
+                }
+                button = cancelButtonText;
+                buttonWidth = cancelButtonWidth;
             } else {
-                button = LocaleController.getString(R.string.TapToDownload);
+                if (downloadButtonText == null) {
+                    downloadButtonText = LocaleController.getString(R.string.TapToDownload);
+                    downloadButtonWidth = (int) Math.ceil(buttonPaint.measureText(downloadButtonText));
+                }
+                button = downloadButtonText;
+                buttonWidth = downloadButtonWidth;
             }
             offsetY = AndroidUtilities.dp(28);
             paint = buttonPaint;
         }
-        w = (int) Math.ceil(paint.measureText(button));
+        w = buttonWidth;
         canvas.drawText(button,(width - w) / 2, y + AndroidUtilities.dp(235) + offsetY, paint);
 
         if (progressVisible) {

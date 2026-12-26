@@ -52,9 +52,13 @@ import org.telegram.ui.Stars.StarsReactionsSheet;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 
 public class AnimatedEmojiDrawable extends Drawable {
@@ -182,7 +186,7 @@ public class AnimatedEmojiDrawable extends Drawable {
     }
 
     public static class EmojiDocumentFetcher {
-        private HashMap<Long, TLRPC.Document> emojiDocumentsCache;
+        private LinkedHashMap<Long, TLRPC.Document> emojiDocumentsCache;
         private HashMap<Long, ArrayList<ReceivedDocument>> loadingDocuments;
         private HashSet<Long> toFetchDocuments;
         private Runnable fetchRunnable;
@@ -263,6 +267,7 @@ public class AnimatedEmojiDrawable extends Drawable {
             MessagesStorage messagesStorage = MessagesStorage.getInstance(currentAccount);
             SQLiteDatabase database = messagesStorage.getDatabase();
             if (database == null) {
+                releaseLoading(emojiToLoad);
                 return;
             }
             try {
@@ -294,7 +299,22 @@ public class AnimatedEmojiDrawable extends Drawable {
                     uiDbCallback = null;
                 }
             } catch (SQLiteException e) {
+                releaseLoading(emojiToLoad);
                 messagesStorage.checkSQLException(e);
+            }
+        }
+
+        // drop the waiting callbacks for ids we could not resolve, so a later fetchDocument can ask again
+        // instead of appending to a list that will never fire
+        private void releaseLoading(Collection<Long> ids) {
+            if (loadingDocuments == null || ids == null) {
+                return;
+            }
+            for (Long id : ids) {
+                ArrayList<ReceivedDocument> callbacks = loadingDocuments.remove(id);
+                if (callbacks != null) {
+                    callbacks.clear();
+                }
             }
         }
 
@@ -332,6 +352,8 @@ public class AnimatedEmojiDrawable extends Drawable {
                     if (!loadedFromServer.isEmpty()) {
                         loadFromServer(new ArrayList<>(loadedFromServer));
                     }
+                } else {
+                    releaseLoading(loadFromServerIds);
                 }
             })));
         }
@@ -396,8 +418,19 @@ public class AnimatedEmojiDrawable extends Drawable {
         private static final int DOCUMENT_CACHE_LIMIT = 2000;
 
         private void ensureCacheRoom(int incoming) {
-            if (emojiDocumentsCache != null && emojiDocumentsCache.size() + incoming > DOCUMENT_CACHE_LIMIT) {
-                emojiDocumentsCache.clear();
+            if (emojiDocumentsCache == null) {
+                return;
+            }
+            int excess = emojiDocumentsCache.size() + incoming - DOCUMENT_CACHE_LIMIT;
+            if (excess <= 0) {
+                return;
+            }
+            // drop the oldest entries only, so hitting the limit does not flush the whole cache back to empty
+            Iterator<Map.Entry<Long, TLRPC.Document>> it = emojiDocumentsCache.entrySet().iterator();
+            while (excess > 0 && it.hasNext()) {
+                it.next();
+                it.remove();
+                excess--;
             }
         }
 
@@ -407,7 +440,7 @@ public class AnimatedEmojiDrawable extends Drawable {
             }
             synchronized (this) {
                 if (emojiDocumentsCache == null) {
-                    emojiDocumentsCache = new HashMap<>();
+                    emojiDocumentsCache = new LinkedHashMap<>();
                 }
                 ensureCacheRoom(1);
                 emojiDocumentsCache.put(document.id, document);
@@ -419,7 +452,7 @@ public class AnimatedEmojiDrawable extends Drawable {
             }
             synchronized (this) {
                 if (emojiDocumentsCache == null) {
-                    emojiDocumentsCache = new HashMap<>();
+                    emojiDocumentsCache = new LinkedHashMap<>();
                 }
                 ensureCacheRoom(documents.size());
                 for (TLRPC.Document d : documents) {

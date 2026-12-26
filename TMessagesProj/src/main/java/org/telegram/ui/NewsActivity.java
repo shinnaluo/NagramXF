@@ -1629,7 +1629,9 @@ public class NewsActivity extends BaseFragment implements MainTabsActivity.TabFr
             prompt.onChip = code -> {
                 if (code.equals(NewsTranslator.target(currentAccount))) return; // the target is never translated
                 if (CHIP_MORE.equals(code)) {
-                    NewsLanguageMenu.showMulti(this, FeedPromptCell.lastChip, NewsTranslator.target(currentAccount), translateSkipPicked, set -> {
+                    final View anchor = FeedPromptCell.getLastChip();
+                    if (anchor == null) return;
+                    NewsLanguageMenu.showMulti(this, anchor, NewsTranslator.target(currentAccount), translateSkipPicked, set -> {
                         translateSkipPicked.clear();
                         translateSkipPicked.addAll(set);
                         update(feeds[0]);
