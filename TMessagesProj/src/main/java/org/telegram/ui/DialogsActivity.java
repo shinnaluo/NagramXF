@@ -1037,7 +1037,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          * for the fling and comes back as soon as the list settles (onScrollStateChanged invalidates then).
          */
         private boolean isFlingingWithGlassFrozen() {
-            return getScrollState() == RecyclerView.SCROLL_STATE_SETTLING;
+            DialogsRecyclerView dialogsListView = viewPages != null ? viewPages[0].listView : null;
+            return dialogsListView != null && dialogsListView.getScrollState() == RecyclerView.SCROLL_STATE_SETTLING;
         }
 
         /**
@@ -1832,6 +1833,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public class DialogsRecyclerView extends BlurredRecyclerView implements StoriesListPlaceProvider.ClippedView {
 
         public boolean updateDialogsOnNextDraw;
+        private boolean firstLayout = true;
 
         /** Positions whose content was refreshed out of band; notified in one batch once the frame is drawn. */
         private final ArrayList<Integer> pendingContentNotifications = new ArrayList<>();
