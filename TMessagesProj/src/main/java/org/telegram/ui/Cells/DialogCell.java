@@ -26,7 +26,6 @@ import android.graphics.Paint;
 import android.graphics.Path;
 import android.graphics.PorterDuff;
 import android.graphics.PorterDuffColorFilter;
-import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 import android.graphics.Shader;
 import android.graphics.drawable.BitmapDrawable;
@@ -633,8 +632,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     public float nameLayoutTranslateX;
     private boolean nameLayoutEllipsizeLeft;
     private boolean nameLayoutEllipsizeByGradient;
-    private Paint fadePaint;
-    private Paint fadePaintBack;
+    private int nameFadeShaderColor;
+    private float nameFadeShaderWidth;
+    private boolean nameFadeShaderLeft;
+    private LinearGradient nameFadeShader;
     private boolean drawNameLock;
     private int nameMuteLeft;
     private int nameMutedIconLeft;
@@ -1057,10 +1058,16 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             thumbImage[i].onAttachedToWindow();
         }
         resetPinnedArchiveState();
-        animatedEmojiStack = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, animatedEmojiStack, messageLayout);
-        animatedEmojiStack2 = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, animatedEmojiStack2, messageNameLayout);
-        animatedEmojiStack3 = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, animatedEmojiStack3, buttonLayout);
-        animatedEmojiStackName =  AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, animatedEmojiStackName, nameLayout);
+        // A premium emoji in a name or a summary is an RLottie that plays in a loop, and every one of its frames
+        // calls ImageReceiver.invalidate() -> the row is put through the whole onDraw again (a hardware layer
+        // cannot be rebuilt for a patch), so a list holding a few such rows redraws several full rows per frame
+        // for as long as the screen is on. CACHE_TYPE_NOANIMATE_FOLDER takes the exact same size/filter path
+        // (AnimatedEmojiDrawable:564, 666) but never starts the lottie (AnimatedEmojiDrawable:745), so those
+        // rows stay still between binds instead of repainting themselves at the display's refresh rate.
+        animatedEmojiStack = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER, this, animatedEmojiStack, messageLayout);
+        animatedEmojiStack2 = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER, this, animatedEmojiStack2, messageNameLayout);
+        animatedEmojiStack3 = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER, this, animatedEmojiStack3, buttonLayout);
+        animatedEmojiStackName =  AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER, this, animatedEmojiStackName, nameLayout);
         if (emojiStatus != null) {
             emojiStatus.attach();
         }
@@ -2546,7 +2553,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             FileLog.e(e);
         }
 
-        animatedEmojiStackName = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, animatedEmojiStackName, nameLayout);
+        animatedEmojiStackName = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER, this, animatedEmojiStackName, nameLayout);
 
 
         int messageWidth;
@@ -2862,7 +2869,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         if (twoLinesForName) {
             messageTop += dp(20);
         }
-        animatedEmojiStack2 = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, animatedEmojiStack2, messageNameLayout);
+        animatedEmojiStack2 = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER, this, animatedEmojiStack2, messageNameLayout);
 
 
         try {
@@ -2874,13 +2881,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 spoilersPool2.addAll(spoilers2);
                 spoilers2.clear();
                 SpoilerEffect.addSpoilers(this, buttonLayout, spoilersPool2, spoilers2);
+                freezeListSpoilers(spoilers2);
             } else {
                 buttonLayout = null;
             }
         } catch (Exception e) {
 
         }
-        animatedEmojiStack3 = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, animatedEmojiStack3, buttonLayout);
+        animatedEmojiStack3 = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER, this, animatedEmojiStack3, buttonLayout);
 
         try {
             if (!TextUtils.isEmpty(typingString)) {
@@ -2941,11 +2949,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             spoilers.clear();
             if (!NekoConfig.showSpoilersDirectly.Bool() || AyuFilter.hasMaskedFilterSpan(messageLayout.getText()))
                 SpoilerEffect.addSpoilers(this, messageLayout, -2, -2, spoilersPool, spoilers);
+            freezeListSpoilers(spoilers);
         } catch (Exception e) {
             messageLayout = null;
             FileLog.e(e);
         }
-        animatedEmojiStack = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES, this, animatedEmojiStack, messageLayout);
+        animatedEmojiStack = AnimatedEmojiSpan.update(AnimatedEmojiDrawable.CACHE_TYPE_NOANIMATE_FOLDER, this, animatedEmojiStack, messageLayout);
 
         double widthpx;
         float left;
@@ -4345,46 +4354,35 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 nameTop -= dp(isForumCell() ? 8 : 9);
             }
             if (nameLayout != null) {
-                if (nameLayoutEllipsizeByGradient && !nameLayoutFits) {
-                    if (nameLayoutEllipsizeLeft && fadePaint == null) {
-                        fadePaint = new Paint();
-                        fadePaint.setShader(new LinearGradient(0, 0, dp(24), 0, new int[]{0xffffffff, 0}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-                        fadePaint.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
-                    } else if (fadePaintBack == null) {
-                        fadePaintBack = new Paint();
-                        fadePaintBack.setShader(new LinearGradient(0, 0, dp(24), 0, new int[]{0, 0xffffffff}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
-                        fadePaintBack.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
-                    }
-                    // the layer only isolates the DST_OUT fade of the name column (the very next line
-                    // clips to it), so allocating a full-cell offscreen buffer for every long name on
-                    // every frame is wasted GPU fill: give the layer the column bounds instead
-                    canvas.saveLayerAlpha(nameLeft, 0, nameLeft + nameWidth, getMeasuredHeight(), 255, Canvas.ALL_SAVE_FLAG);
-                    canvas.clipRect(nameLeft, 0, nameLeft + nameWidth, getMeasuredHeight());
-                }
+                final boolean fadeName = nameLayoutEllipsizeByGradient && !nameLayoutFits;
+                final TextPaint namePaintToUse = Theme.dialogs_namePaint[paintIndex];
                 if (currentDialogFolderId != 0) {
-                    Theme.dialogs_namePaint[paintIndex].setColor(Theme.dialogs_namePaint[paintIndex].linkColor = Theme.getColor(Theme.key_chats_nameArchived, resourcesProvider));
+                    namePaintToUse.setColor(namePaintToUse.linkColor = Theme.getColor(Theme.key_chats_nameArchived, resourcesProvider));
                 } else if (encryptedChat != null || customDialog != null && customDialog.type == 2) {
-                    Theme.dialogs_namePaint[paintIndex].setColor(Theme.dialogs_namePaint[paintIndex].linkColor = Theme.getColor(Theme.key_chats_secretName, resourcesProvider));
+                    namePaintToUse.setColor(namePaintToUse.linkColor = Theme.getColor(Theme.key_chats_secretName, resourcesProvider));
                 } else {
-                    Theme.dialogs_namePaint[paintIndex].setColor(Theme.dialogs_namePaint[paintIndex].linkColor = Theme.getColor(Theme.key_chats_name, resourcesProvider));
+                    namePaintToUse.setColor(namePaintToUse.linkColor = Theme.getColor(Theme.key_chats_name, resourcesProvider));
+                }
+                Shader nameOldShader = null;
+                if (fadeName) {
+                    // the end of a long name was faded by erasing alpha (DST_OUT) inside a saveLayer, so every
+                    // such row asked for an offscreen buffer of its name column on every drawn frame: while
+                    // scrolling that is the worst thing a list can ask the gpu for. Fading the name paint
+                    // itself with the same gradient looks identical and needs no render target at all
+                    nameOldShader = namePaintToUse.getShader();
+                    namePaintToUse.setShader(getNameFadeShader(namePaintToUse.getColor(), nameWidth - nameLayoutTranslateX, nameLayoutEllipsizeLeft));
                 }
                 canvas.save();
+                if (fadeName) {
+                    canvas.clipRect(nameLeft, 0, nameLeft + nameWidth, getMeasuredHeight());
+                }
                 canvas.translate(nameLeft + nameLayoutTranslateX, nameTop);
                 nameLayout.draw(canvas);
+                if (fadeName) {
+                    namePaintToUse.setShader(nameOldShader);
+                }
                 AnimatedEmojiSpan.drawAnimatedEmojis(canvas, nameLayout, animatedEmojiStackName, -.075f, null, 0, 0, 0, 1f, getAdaptiveEmojiColorFilter(0, nameLayout.getPaint().getColor()));
                 canvas.restore();
-                if (nameLayoutEllipsizeByGradient && !nameLayoutFits) {
-                    canvas.save();
-                    if (nameLayoutEllipsizeLeft) {
-                        canvas.translate(nameLeft, 0);
-                        canvas.drawRect(0, 0, dp(24), getMeasuredHeight(), fadePaint);
-                    } else {
-                        canvas.translate(nameLeft + nameWidth - dp(24), 0);
-                        canvas.drawRect(0, 0, dp(24), getMeasuredHeight(), fadePaintBack);
-                    }
-                    canvas.restore();
-                    canvas.restore();
-                }
             }
 
             if (timeLayout != null && currentDialogFolderId == 0) {
@@ -4995,11 +4993,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         int sColor = Color.WHITE;
                         if (thumbSpoiler == null) {
                             thumbSpoiler = new SpoilerEffect();
+                            thumbSpoiler.setFreezeAnimation(true);
                         }
                         thumbSpoiler.setColor(ColorUtils.setAlphaComponent(sColor, (int) (Color.alpha(sColor) * 0.325f)));
                         thumbSpoiler.setBounds((int) thumbImage[i].getImageX(), (int) thumbImage[i].getImageY(), (int) thumbImage[i].getImageX2(), (int) thumbImage[i].getImageY2());
                         thumbSpoiler.draw(canvas);
-                        invalidate();
 
                         canvas.restore();
                     }
@@ -5259,6 +5257,20 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
     }
 
+    /**
+     * Dialog rows must not animate spoilers. A drawn SpoilerEffect re-arms itself on every
+     * choreographer tick, and its invalidation lands in BaseCell.invalidateLite(), i.e. the
+     * whole row goes through onDraw at display refresh rate; it also keeps
+     * SpoilerEffectBitmapFactory rebuilding its shared texture every 32ms. Rows that show a
+     * spoiled last message did exactly that while the list was idle, so scrolling never got a
+     * free frame. Freezing keeps the static particle texture, only the sparkle is gone.
+     */
+    private static void freezeListSpoilers(List<SpoilerEffect> spoilers) {
+        for (int i = 0, size = spoilers.size(); i < size; i++) {
+            spoilers.get(i).setFreezeAnimation(true);
+        }
+    }
+
     private TextPaint getTimeTextPaint() {
         return drawCount ? (isCounterMuted() ? Theme.dialogs_timePaintBold : Theme.dialogs_timePaintBoldAccent) : Theme.dialogs_timePaint;
     }
@@ -5289,6 +5301,24 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             reorderGradientPaint.setShader(shader);
         }
         return reorderGradientPaint;
+    }
+
+    /**
+     * Gradient that fades out the end (or, in rtl mode, the beginning) of a name column. Painted on the name
+     * paint instead of erasing alpha in a saveLayer, see the name drawing in onDraw.
+     */
+    private LinearGradient getNameFadeShader(int color, float width, boolean leftFade) {
+        final float fadeLength = dp(24);
+        final int clear = color & 0x00ffffff;
+        if (nameFadeShader == null || nameFadeShaderColor != color || nameFadeShaderLeft != leftFade || Math.abs(nameFadeShaderWidth - width) > 0.5f) {
+            nameFadeShaderColor = color;
+            nameFadeShaderWidth = width;
+            nameFadeShaderLeft = leftFade;
+            nameFadeShader = leftFade
+                    ? new LinearGradient(0, 0, fadeLength, 0, new int[]{clear, color}, null, Shader.TileMode.CLAMP)
+                    : new LinearGradient(width - fadeLength, 0, width, 0, new int[]{color, clear}, null, Shader.TileMode.CLAMP);
+        }
+        return nameFadeShader;
     }
 
     private PremiumGradient.PremiumGradientTools premiumGradient;

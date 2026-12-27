@@ -39,6 +39,14 @@ public class GlassEngine {
     public static final int FLAG_INVALIDATED_THEMED = 1 << 4;
     public static final int FLAG_INVALIDATED_LITE_MODE = 1 << 5;
 
+    /**
+     * A scrolling list bumps scrollGenerationId on every frame, so the glass in front of it was captured and
+     * rebuilt on every frame as well - twice the work on a 120Hz screen for a difference nobody can see on a
+     * blurred band. Rebuilding at most once per this interval keeps the in-between frames free.
+     */
+    private static final long GLASS_SCROLL_FRAME_INTERVAL_MS = 16;
+    private long lastScrollRebuildTime;
+
 
 
     private GlassInvalidationListener glassInvalidationListener;
@@ -416,14 +424,29 @@ public class GlassEngine {
             flags |= FLAG_INVALIDATED_OTHER;
         }
 
+        final boolean scrollInvalidated = lastScrollEdgesGenerationId != scrollEdgesGenerationId
+            || lastScrollGenerationId != scrollGenerationId;
         if (lastScrollEdgesGenerationId != scrollEdgesGenerationId) {
-            lastScrollEdgesGenerationId = scrollEdgesGenerationId;
             flags |= FLAG_INVALIDATED_SCROLL_EDGES;
         }
-
         if (lastScrollGenerationId != scrollGenerationId) {
-            lastScrollGenerationId = scrollGenerationId;
             flags |= FLAG_INVALIDATED_SCROLL;
+        }
+
+        // only a scroll is pending: throttle the rebuild instead of paying it once per frame, the pending
+        // scroll generations stay unconsumed so the frame that passes the gate rebuilds exactly once
+        final long now = android.os.SystemClock.uptimeMillis();
+        if (scrollInvalidated
+                && now - lastScrollRebuildTime < GLASS_SCROLL_FRAME_INTERVAL_MS
+                && !hasInvalidatedPositionsOrVisibility
+                && !hasInvalidatedDrawables
+                && (flags & (FLAG_INVALIDATED_POSITIONS | FLAG_INVALIDATED_OTHER | FLAG_INVALIDATED_THEMED | FLAG_INVALIDATED_LITE_MODE)) == 0) {
+            return;
+        }
+        lastScrollEdgesGenerationId = scrollEdgesGenerationId;
+        lastScrollGenerationId = scrollGenerationId;
+        if (scrollInvalidated) {
+            lastScrollRebuildTime = now;
         }
 
         if (flags != 0 || hasInvalidatedDrawables) {

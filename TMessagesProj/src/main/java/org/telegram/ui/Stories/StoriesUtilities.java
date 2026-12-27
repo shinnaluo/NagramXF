@@ -19,6 +19,7 @@ import android.graphics.PorterDuffXfermode;
 import android.graphics.RectF;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
+import android.os.SystemClock;
 import android.text.SpannableStringBuilder;
 import android.text.TextPaint;
 import android.view.HapticFeedbackConstants;
@@ -615,10 +616,20 @@ public class StoriesUtilities {
         }
     }
 
+    private static final long RING_FRAME_INTERVAL_MS = 32;
+
     private static void drawProgress(Canvas canvas, AvatarStoryParams params, View view, Paint paint) {
         float len = 360 / (float) ANIMATION_SEGMENT_COUNT;
-        params.updateProgressParams();
-        view.invalidate();
+        // the ring used to advance and invalidate its parent on every drawn frame, so a row with an unread
+        // story kept the whole chat list (frosted glass pass included) redrawing forever: advance it and
+        // ask for the next frame on a fixed schedule instead, the elapsed time taken below keeps the same
+        // rotation speed
+        if (params.lastProgressAdvance == 0 || SystemClock.uptimeMillis() - params.lastProgressAdvance >= RING_FRAME_INTERVAL_MS) {
+            params.updateProgressParams();
+            if (view != null) {
+                view.invalidate();
+            }
+        }
 
         if (params.inc) {
             canvas.drawArc(rectTmp, params.globalAngle, 360 * params.sweepAngle, false, paint);
@@ -1287,21 +1298,29 @@ public class StoriesUtilities {
         boolean pressed;
         UserStoriesLoadOperation operation;
 
+        /** uptime of the last pass that advanced the ring, 0 for none: see drawProgress, which paces it. */
+        long lastProgressAdvance;
+
         private void updateProgressParams() {
+            final long now = SystemClock.uptimeMillis();
+            // the steps below were tuned for one step per 16 ms frame: take the elapsed time instead, so the
+            // ring keeps the speed it has at 60 Hz whatever the display runs at and however rarely it redraws
+            final float steps = lastProgressAdvance == 0 ? 1f : Math.min(4f, Math.max(1f, (now - lastProgressAdvance) / 16f));
+            lastProgressAdvance = now;
             if (inc) {
-                sweepAngle += 16 / 1000f;
+                sweepAngle += 16 / 1000f * steps;
                 if (sweepAngle >= 1f) {
                     sweepAngle = 1f;
                     inc = false;
                 }
             } else {
-                sweepAngle -= 16 / 1000f;
+                sweepAngle -= 16 / 1000f * steps;
                 if (sweepAngle < 0) {
                     sweepAngle = 0;
                     inc = true;
                 }
             }
-            globalAngle += 16 / 5000f * 360;
+            globalAngle += 16 / 5000f * 360 * steps;
         }
 
         float startX, startY;

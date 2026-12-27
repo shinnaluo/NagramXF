@@ -85,6 +85,7 @@ public class SpoilerEffect extends Drawable {
 
     private final ArrayList<Particle> particles = new ArrayList<>();
     private View mParent;
+    private boolean freezeAnimation;
 
     private long lastDrawTime;
 
@@ -323,7 +324,7 @@ public class SpoilerEffect extends Drawable {
         shaderPaint.setColorFilter(colorFilter);
 
         canvas.drawRect(bounds, shaderPaint);
-        if (LiteMode.isEnabled(LiteMode.FLAG_CHAT_SPOILER)) {
+        if (!freezeAnimation && LiteMode.isEnabled(LiteMode.FLAG_CHAT_SPOILER)) {
             Choreographer60FpsContent.getInstance().postInvalidateDrawable(this);
             SpoilerEffectBitmapFactory.getInstance().checkUpdate();
         }
@@ -541,6 +542,16 @@ public class SpoilerEffect extends Drawable {
      */
     public void setParentView(View parentView) {
         this.mParent = parentView;
+    }
+
+    /**
+     * Stops this spoiler's animation tick. The effect still paints its particle texture,
+     * it only stops re-arming the choreographer: without this every drawn spoiler asks the
+     * parent view to repaint on each choreographer tick (by design, that is how spoilers
+     * sparkle), which is far too expensive for rows of a scrolling list.
+     */
+    public void setFreezeAnimation(boolean freezeAnimation) {
+        this.freezeAnimation = freezeAnimation;
     }
 
     /**

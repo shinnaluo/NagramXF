@@ -561,6 +561,18 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         ArrayList<ItemInternal> newItems = new ArrayList<>(itemInternals);
         itemInternals = oldItems;
 
+        // ids and order unchanged means the diff can only come out empty, and whether a row counts as changed is
+        // just a view-type comparison (see areContentsTheSame below), so an O(n) scan spares a full Myers pass
+        // and its allocations on the ui thread - which is what every unread/date/last-message update used to pay
+        if (isSameLayout(oldItems, newItems)) {
+            isCalculatingDiff = false;
+            if (saveScrollPosition != null) {
+                saveScrollPosition.run();
+            }
+            itemInternals = newItems;
+            return;
+        }
+
         DiffUtil.Callback callback = new DiffUtil.Callback() {
             @Override
             public int getOldListSize() {
@@ -611,6 +623,27 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
             });
         }
 
+    }
+
+    /**
+     * Same ids in the same slots with the same view types, i.e. DiffUtil would dispatch nothing at all.
+     * The trailing filler cell carries no payload and always compares false, so slots are matched by type alone.
+     */
+    private static boolean isSameLayout(ArrayList<ItemInternal> oldItems, ArrayList<ItemInternal> newItems) {
+        if (oldItems.size() != newItems.size()) {
+            return false;
+        }
+        for (int i = 0, n = oldItems.size(); i < n; i++) {
+            ItemInternal oldItem = oldItems.get(i);
+            ItemInternal newItem = newItems.get(i);
+            if (oldItem.viewType != newItem.viewType) {
+                return false;
+            }
+            if (oldItem.viewType != VIEW_TYPE_LAST_EMPTY && !oldItem.compare(newItem)) {
+                return false;
+            }
+        }
+        return true;
     }
 
     @Override

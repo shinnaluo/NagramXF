@@ -1011,7 +1011,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
 
         public void drawBlurRect(Canvas canvas, float y, Rect rectTmp, Paint blurScrimPaint) {
-            if (!SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null || !BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourceProvider)) {
+            if (!SharedConfig.chatBlurEnabled() || iBlur3SourceGlassFrosted == null || !BlurredBackgroundProviderImpl.checkBlurEnabled(currentAccount, resourceProvider)
+                    || isFlingingWithGlassFrozen()) {
                 canvas.drawRect(rectTmp, blurScrimPaint);
                 return;
             }
@@ -1029,9 +1030,34 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             blurScrimPaint.setAlpha(oldScrimAlpha);
         }
 
+        /**
+         * A fling moves the content under the header on every frame, so the frosted glass behind it is captured
+         * and blurred again on every frame as well - the single most expensive thing this screen does while it is
+         * being flung. At that speed the blur cannot be told apart from the plain scrim, so the capture is frozen
+         * for the fling and comes back as soon as the list settles (onScrollStateChanged invalidates then).
+         */
+        private boolean isFlingingWithGlassFrozen() {
+            return getScrollState() == RecyclerView.SCROLL_STATE_SETTLING;
+        }
+
+        /**
+         * The frosted glass behind the header is captured and blurred again whenever the engine is marked dirty,
+         * and this list used to mark it dirty on every drawn frame: the whole header band (action bar, folders,
+         * main tabs) was recorded into a texture and blurred again at the display's refresh rate even while
+         * nothing moved, so the GPU was already busy the moment a scroll started. Nothing under the glass moves
+         * by itself at that scale, so refresh it on a fixed schedule instead; the engine's own scroll hooks
+         * keep driving it per frame while the list is actually scrolling.
+         */
+        private static final long GLASS_STATIC_REFRESH_INTERVAL_MS = 50;
+        private long lastGlassStaticRefreshTime;
+
         @Override
         protected void dispatchDraw(Canvas canvas) {
-            glassEngine.invalidate();
+            final long glassNow = android.os.SystemClock.uptimeMillis();
+            if (glassNow - lastGlassStaticRefreshTime >= GLASS_STATIC_REFRESH_INTERVAL_MS) {
+                lastGlassStaticRefreshTime = glassNow;
+                glassEngine.invalidate();
+            }
             if (invalidateScrollY && (rightSlidingDialogContainer == null || !rightSlidingDialogContainer.hasFragment()) && progressToActionMode == 0) {
                 invalidateScrollY = false;
                 int firstItemPosition = hasHiddenArchive() && viewPages[0].dialogsType == DIALOGS_TYPE_DEFAULT ? 1 : 0;
@@ -1072,12 +1098,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         } else if (newTranslation > 0) {
                             newTranslation = 0;
                         }
-                        DialogsActivity.this.setScrollY(newTranslation);
+                        DialogsActivity.this.setScrollY(newTranslation, false);
                     } else {
-                        DialogsActivity.this.setScrollY(0);
+                        DialogsActivity.this.setScrollY(0, false);
                     }
                 } else {
-                    DialogsActivity.this.setScrollY(-getMaxScrollYOffset());
+                    DialogsActivity.this.setScrollY(-getMaxScrollYOffset(), false);
                 }
             }
             final int actionBarHeight = getActionBarFullHeight();
@@ -1806,7 +1832,34 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public class DialogsRecyclerView extends BlurredRecyclerView implements StoriesListPlaceProvider.ClippedView {
 
         public boolean updateDialogsOnNextDraw;
-        private boolean firstLayout = true;
+
+        /** Positions whose content was refreshed out of band; notified in one batch once the frame is drawn. */
+        private final ArrayList<Integer> pendingContentNotifications = new ArrayList<>();
+        private boolean pendingContentNotificationsPosted;
+
+        private final Runnable notifyPendingContentChangesRunnable = () -> {
+            pendingContentNotificationsPosted = false;
+            if (pendingContentNotifications.isEmpty()) {
+                return;
+            }
+            final RecyclerView.Adapter<?> adapter = getAdapter();
+            final int itemCount = adapter == null ? 0 : adapter.getItemCount();
+            for (int a = 0, N = pendingContentNotifications.size(); a < N; a++) {
+                final int position = pendingContentNotifications.get(a);
+                if (position >= 0 && position < itemCount) {
+                    adapter.notifyItemChanged(position);
+                }
+            }
+            pendingContentNotifications.clear();
+        };
+
+        /** Notifies the adapter outside of the draw pass: a data change dispatched mid-draw makes the list lay out again from inside its own onDraw. */
+        private void notifyContentChangeLater(int position) {
+            pendingContentNotifications.add(position);
+            if (!pendingContentNotificationsPosted) {
+                pendingContentNotificationsPosted = true;
+            }
+        }
         private boolean ignoreLayout;
         private final ViewPage parentPage;
         private int appliedPaddingTop;
@@ -1971,11 +2024,25 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                             }
                         }
                     }
-                    if (updateDialogsOnNextDraw) {
-                        if (dialogCell.update(0, true)) {
-                            int p = getChildAdapterPosition(dialogCell);
+                    // A dialogs reload can arrive mid-scroll (any unread/read/last-message change posts one), and this
+                    // block used to answer it by fully rebinding every visible row from inside dispatchDraw - two
+                    // StaticLayouts, avatar reload, emoji and spoiler scan per row. On a list that is already moving
+                    // that lands on top of the frames the user is waiting for, so the pass waits for the list to
+                    // settle: rows are unreadable while they fly past anyway, and updateDialogsOnNextDraw stays true
+                    // until the idle frame (onScrollStateChanged invalidates the fragment when scrolling stops).
+                    if (updateDialogsOnNextDraw && getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+                        // rows kept alive only for the blur overscan are not drawn this frame, so a full bind
+                        // in here buys nothing: their content and height come back with the notification below
+                        final boolean offscreenRow = view.getBottom() <= 0 || view.getTop() >= getMeasuredHeight();
+                        if (offscreenRow) {
+                            final int p = getChildAdapterPosition(dialogCell);
                             if (p >= 0) {
-                                getAdapter().notifyItemChanged(p);
+                                notifyContentChangeLater(p);
+                            }
+                        } else if (dialogCell.update(0, true)) {
+                            final int p = getChildAdapterPosition(dialogCell);
+                            if (p >= 0) {
+                                notifyContentChangeLater(p);
                             }
                         }
                     }
@@ -2077,7 +2144,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 animationSupportViewsByDialogId.clear();
             }
 
-            updateDialogsOnNextDraw = false;
+            // keep the request pending while the list moves: the rows were not refreshed above, and dropping the
+            // flag here would silently lose the refresh instead of just postponing it
+            if (getScrollState() == RecyclerView.SCROLL_STATE_IDLE) {
+                updateDialogsOnNextDraw = false;
+            }
+            if (pendingContentNotificationsPosted) {
+                removeCallbacks(notifyPendingContentChangesRunnable);
+                post(notifyPendingContentChangesRunnable);
+            }
             if (animationSupportListView != null) {
                 invalidate();
             }
@@ -4736,6 +4811,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         scrollingManually = false;
                     }
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
+                        if (fragmentView != null) {
+                            // the header glass was frozen while flinging, draw it again now that it can be captured
+                            fragmentView.invalidate();
+                        }
                         wasManualScroll = false;
                         disableActionBarScrolling = false;
                         if (waitingForScrollFinished) {
@@ -7415,8 +7494,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             blurredView.setBackground(null);
         }
         if (viewPages != null) {
+            // A page that is not on screen is thrown away and rebuilt from scratch the moment it is shown
+            // (switchToCurrentSelectedMode() -> setDialogsType() -> notifyDataSetChanged(), see DialogsAdapter:207), so
+            // rebuilding its item list here only buys a full item list sort plus a rebind of its attached rows
+            // for a list nobody is looking at - on every single return from a chat.
             for (int a = 0; a < viewPages.length; a++) {
-                viewPages[a].dialogsAdapter.notifyDataSetChanged();
+                if (a == 0 || viewPages[a].getVisibility() == View.VISIBLE) {
+                    viewPages[a].dialogsAdapter.notifyDataSetChanged();
+                }
             }
         }
         if (resortAfterTopicsPending) {
@@ -9386,6 +9471,10 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     }
 
     private void setScrollY(float value) {
+        setScrollY(value, true);
+    }
+
+    private void setScrollY(float value, boolean invalidate) {
         if (viewPages != null) {
             int glowOffset = viewPages[0].listView.getPaddingTop() + (int) value;
             for (int a = 0; a < viewPages.length; a++) {
@@ -9407,7 +9496,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             animatedStatusView.setVisibility(alphaToSet > 0 ? View.VISIBLE : View.INVISIBLE);
         }
         checkUi_searchFieldVisibility();
-        fragmentView.invalidate();
+        // called from dispatchDraw the new value is already used by the rest of this very frame,
+        // so asking for another invalidate only threw away a second full re-record of the list
+        // (and a second frosted-glass pass) for every scroll frame
+        if (invalidate) {
+            fragmentView.invalidate();
+        }
     }
 
     private void prepareBlurBitmap() {

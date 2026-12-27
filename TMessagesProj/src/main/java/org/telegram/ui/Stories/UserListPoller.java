@@ -39,6 +39,16 @@ public class UserListPoller {
 
     LongSparseLongArray userPollLastTime = new LongSparseLongArray();
     ArrayList<Long> dialogIds = new ArrayList<>();
+
+    // checkList is called straight from the dispatchDraw of the dialog list and of the
+    // shared media list, i.e. on every drawn frame. Each call walks every attached child,
+    // does a map lookup per child and - during the first hour after app start - cancels
+    // and re-posts a delayed runnable, so while scrolling it churned the main queue non
+    // stop for a job whose whole point is "once per hour per peer". Sampling the visible
+    // rows a couple of times per second covers every row the user actually sees
+    private static final long CHECK_GATE_MS = 500;
+    private long lastCheckTime;
+    private boolean requestScheduled;
     ArrayList<Long> collectedDialogIds = new ArrayList<>();
 
     ArrayList<Integer> runningRequests = new ArrayList<>();
@@ -46,6 +56,7 @@ public class UserListPoller {
     Runnable requestCollectedRunnables = new Runnable() {
         @Override
         public void run() {
+            requestScheduled = false;
             if (!collectedDialogIds.isEmpty()) {
                 ArrayList<Long> dialogsFinal = new ArrayList<>(collectedDialogIds);
                 collectedDialogIds.clear();
@@ -96,6 +107,10 @@ public class UserListPoller {
 
     public void checkList(RecyclerListView recyclerListView) {
         long currentTime = System.currentTimeMillis();
+        if (currentTime - lastCheckTime < CHECK_GATE_MS) {
+            return;
+        }
+        lastCheckTime = currentTime;
         dialogIds.clear();
         for (int i = 0; i < recyclerListView.getChildCount(); i++) {
             View child = recyclerListView.getChildAt(i);
@@ -128,8 +143,10 @@ public class UserListPoller {
         }
         if (!dialogIds.isEmpty()) {
             collectedDialogIds.addAll(dialogIds);
-            AndroidUtilities.cancelRunOnUIThread(requestCollectedRunnables);
-            AndroidUtilities.runOnUIThread(requestCollectedRunnables, 300);
+            if (!requestScheduled) {
+                requestScheduled = true;
+                AndroidUtilities.runOnUIThread(requestCollectedRunnables, 300);
+            }
         }
     }
 }
