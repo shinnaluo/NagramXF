@@ -555,7 +555,7 @@ public class SharedPhotoVideoCell2 extends FrameLayout {
         this.videoText = videoText;
         showVideoLayout = videoText != null;
         showLivePhoto = false;
-        if (showVideoLayout && videoInfoLayot != null && !videoInfoLayot.getText().toString().equals(videoText)) {
+        if (showVideoLayout && videoInfoLayot != null && !TextUtils.equals(videoInfoLayot.getText(), videoText)) {
             videoInfoLayot = null;
         }
         this.drawVideoIcon = drawVideoIcon;

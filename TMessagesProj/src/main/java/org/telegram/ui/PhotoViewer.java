@@ -1111,6 +1111,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
     private String shouldSavePositionForCurrentVideo;
     private String shouldSavePositionForCurrentVideoShortTerm;
     private static final HashMap<String, SavedVideoPosition> savedVideoPositions = new HashMap<>();
+    private static final int MAX_SAVED_VIDEO_POSITIONS = 200;
     private long lastSaveTime;
     private float seekToProgressPending2;
     private boolean streamingAlertShown;
@@ -1352,6 +1353,27 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
 
     private boolean useFullWidthSendButton() {
         return setAvatarFor != null && setAvatarFor.self && !setAvatarFor.isVideo;
+    }
+
+    /**
+     * The short-term positions live for the whole process: without a cap the map keeps one entry per video ever watched,
+     * keyed by the file name and, for embedded videos, by the page url. Drop the oldest entries once the cap is reached.
+     */
+    private static void putSavedVideoPosition(String name, float progress) {
+        savedVideoPositions.put(name, new SavedVideoPosition(progress, SystemClock.elapsedRealtime()));
+        if (savedVideoPositions.size() > MAX_SAVED_VIDEO_POSITIONS) {
+            String oldestName = null;
+            long oldestTime = Long.MAX_VALUE;
+            for (Map.Entry<String, SavedVideoPosition> entry : savedVideoPositions.entrySet()) {
+                if (entry.getValue().timestamp < oldestTime) {
+                    oldestTime = entry.getValue().timestamp;
+                    oldestName = entry.getKey();
+                }
+            }
+            if (oldestName != null && !oldestName.equals(name)) {
+                savedVideoPositions.remove(oldestName);
+            }
+        }
     }
 
     private static class SavedVideoPosition {
@@ -11428,7 +11450,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             AndroidUtilities.cancelRunOnUIThread(hideActionBarRunnable);
             if (shouldSavePositionForCurrentVideoShortTerm != null) {
                 final float progress = videoPlayer.getCurrentPosition() / (float) videoPlayer.getDuration();
-                savedVideoPositions.put(shouldSavePositionForCurrentVideoShortTerm, new SavedVideoPosition(progress, SystemClock.elapsedRealtime()));
+                putSavedVideoPosition(shouldSavePositionForCurrentVideoShortTerm, progress);
                 if (currentMessageObject != null) {
                     currentMessageObject.cachedSavedTimestamp = progress;
                 }
@@ -11442,7 +11464,7 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
             AndroidUtilities.cancelRunOnUIThread(hideActionBarRunnable);
             if (shouldSavePositionForCurrentVideoShortTerm != null) {
                 float progress = getCurrentVideoPosition() / (float) getVideoDuration();
-                savedVideoPositions.put(shouldSavePositionForCurrentVideoShortTerm, new SavedVideoPosition(progress, SystemClock.elapsedRealtime()));
+                putSavedVideoPosition(shouldSavePositionForCurrentVideoShortTerm, progress);
                 if (currentMessageObject != null) {
                     currentMessageObject.cachedSavedTimestamp = progress;
                 }

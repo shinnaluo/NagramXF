@@ -1861,6 +1861,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private AnimatedFloat roundVideoPlayPipFloat = new AnimatedFloat(this, 200, CubicBezierInterpolator.EASE_OUT);
     private AnimatedFloat summaryCollapseAnimatedFloat = new AnimatedFloat(this, 350, CubicBezierInterpolator.EASE_OUT_QUINT);
     private Paint summaryCollapseGradientPaint;
+    private int summaryCollapseGradientColor = Integer.MIN_VALUE;
+    private float summaryCollapseGradientBottom = Float.MIN_VALUE;
+    private Path summaryArrowPath;
+    private Paint summaryArrowPaint;
     private boolean summaryCollapsed = true;
     private long lastSummaryMessageId = 0;
     private FlagSecureReason flagSecure;
@@ -2045,6 +2049,9 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
     }
 
+    private Paint statusWithImagePaint;
+    private Path statusWithImageClipPath;
+
     public void drawStatusWithImage(Canvas canvas, ImageReceiver imageReceiver, int radius) {
         int onlineColor = AndroidUtil.getOnlineColor(currentUser, resourcesProvider);
         if (onlineColor == 0) {
@@ -2057,16 +2064,25 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         int spaceLeft = radius - circleRadius;
         int xCenterRegion = x - spaceLeft;
         int yCenterRegion = y - spaceLeft;
-        Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-        paint.setColor(onlineColor);
+        // this runs in the message list draw path for every avatar-bearing cell, so keep the
+        // paint and the clip path out of the per-frame allocation
+        if (statusWithImagePaint == null) {
+            statusWithImagePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        }
+        statusWithImagePaint.setColor(onlineColor);
+        if (statusWithImageClipPath == null) {
+            statusWithImageClipPath = new Path();
+        } else {
+            statusWithImageClipPath.rewind();
+        }
         canvas.save();
-        Path p = new Path();
+        Path p = statusWithImageClipPath;
         p.addCircle(x - radius, y - radius, radius, Path.Direction.CW);
         p.toggleInverseFillType();
         canvas.clipPath(p);
         imageReceiver.draw(canvas);
         canvas.restore();
-        canvas.drawCircle(xCenterRegion - circleRadius, yCenterRegion - circleRadius, circleRadius, paint);
+        canvas.drawCircle(xCenterRegion - circleRadius, yCenterRegion - circleRadius, circleRadius, statusWithImagePaint);
     }
 
     public void setResourcesProvider(Theme.ResourcesProvider resourcesProvider) {
@@ -21580,15 +21596,23 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 float arrowSize = dp(5);
                 canvas.save();
                 canvas.rotate(lerp(0, 180, collapseProgress), arrowX, arrowY);
-                Path arrowPath = new Path();
-                arrowPath.moveTo(arrowX - arrowSize, arrowY - arrowSize / 2f);
-                arrowPath.lineTo(arrowX, arrowY + arrowSize / 2f);
-                arrowPath.lineTo(arrowX + arrowSize, arrowY - arrowSize / 2f);
-                arrowPath.close();
-                Paint arrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                arrowPaint.setColor(textColor);
-                arrowPaint.setAlpha((int) (0xFF * summaryAlpha));
-                canvas.drawPath(arrowPath, arrowPaint);
+                // the summary header is repainted with every bubble draw, so reuse the arrow path and
+                // paint instead of allocating a Path and a Paint on each frame
+                if (summaryArrowPath == null) {
+                    summaryArrowPath = new Path();
+                } else {
+                    summaryArrowPath.rewind();
+                }
+                summaryArrowPath.moveTo(arrowX - arrowSize, arrowY - arrowSize / 2f);
+                summaryArrowPath.lineTo(arrowX, arrowY + arrowSize / 2f);
+                summaryArrowPath.lineTo(arrowX + arrowSize, arrowY - arrowSize / 2f);
+                summaryArrowPath.close();
+                if (summaryArrowPaint == null) {
+                    summaryArrowPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+                }
+                summaryArrowPaint.setColor(textColor);
+                summaryArrowPaint.setAlpha((int) (0xFF * summaryAlpha));
+                canvas.drawPath(summaryArrowPath, summaryArrowPaint);
                 canvas.restore();
 
                 summaryTitle.draw(canvas, summaryStartX + dp(10), summaryStartY + dp(2), textColor, summaryAlpha);
@@ -21606,7 +21630,11 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         if (currentMessageObject.isOutOwner()) {
                             bgColor = getThemedColor(Theme.key_chat_outBubble);
                         }
-                        summaryCollapseGradientPaint.setShader(new LinearGradient(0, clipBottom - dp(16), 0, clipBottom, bgColor, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+                        if (summaryCollapseGradientColor != bgColor || summaryCollapseGradientBottom != clipBottom) {
+                            summaryCollapseGradientColor = bgColor;
+                            summaryCollapseGradientBottom = clipBottom;
+                            summaryCollapseGradientPaint.setShader(new LinearGradient(0, clipBottom - dp(16), 0, clipBottom, bgColor, Color.TRANSPARENT, Shader.TileMode.CLAMP));
+                        }
                         summaryCollapseGradientPaint.setAlpha((int) (0xFF * summaryAlpha * collapseProgress));
                         canvas.drawRect(summarySelectorRect.left, clipBottom - dp(16), summarySelectorRect.right, clipBottom, summaryCollapseGradientPaint);
                     }

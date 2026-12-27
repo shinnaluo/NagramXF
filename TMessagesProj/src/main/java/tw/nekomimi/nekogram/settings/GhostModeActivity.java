@@ -98,7 +98,6 @@ public class GhostModeActivity extends BaseNekoXSettingsActivity {
 
     private final AbstractConfigCell ghostModeNoticeRow = new ConfigCellCustom("GhostModeNotice", CellGroup.ITEM_TYPE_TEXT, false);
 
-    private boolean ghostModeMenuExpanded = false;
 
     private final AbstractConfigCell ghostModeToggleRow = cellGroup.appendCell(
             new ConfigCellTextCheck2("GhostMode", getString(R.string.GhostMode), new ArrayList<>() {{

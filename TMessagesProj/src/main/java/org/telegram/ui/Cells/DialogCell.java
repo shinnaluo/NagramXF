@@ -201,7 +201,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private boolean needEmoji;
     private boolean hasNameInMessage;
     private TextPaint currentMessagePaint;
-    private Paint buttonBackgroundPaint;
     CanvasButton canvasButton;
     DialogCellDelegate delegate;
     private boolean applyName;
@@ -571,7 +570,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
     private int thumbsCount;
     private boolean hasVideoThumb;
-    private Paint thumbBackgroundPaint;
     private boolean[] thumbImageSeen = new boolean[3];
     private ImageReceiver[] thumbImage = new ImageReceiver[3];
     private boolean[] drawPlay = new boolean[3];
@@ -4354,7 +4352,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         fadePaintBack.setShader(new LinearGradient(0, 0, dp(24), 0, new int[]{0, 0xffffffff}, new float[]{0f, 1f}, Shader.TileMode.CLAMP));
                         fadePaintBack.setXfermode(new PorterDuffXfermode(PorterDuff.Mode.DST_OUT));
                     }
-                    canvas.saveLayerAlpha(0, 0, getMeasuredWidth(), getMeasuredHeight(), 255, Canvas.ALL_SAVE_FLAG);
+                    // the layer only isolates the DST_OUT fade of the name column (the very next line
+                    // clips to it), so allocating a full-cell offscreen buffer for every long name on
+                    // every frame is wasted GPU fill: give the layer the column bounds instead
+                    canvas.saveLayerAlpha(nameLeft, 0, nameLeft + nameWidth, getMeasuredHeight(), 255, Canvas.ALL_SAVE_FLAG);
                     canvas.clipRect(nameLeft, 0, nameLeft + nameWidth, getMeasuredHeight());
                 }
                 if (currentDialogFolderId != 0) {
@@ -4554,9 +4555,6 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
             if (buttonLayout != null) {
                 canvas.save();
-                if (buttonBackgroundPaint == null) {
-                    buttonBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                }
                 if (canvasButton == null) {
                     canvasButton = new CanvasButton(this);
                     canvasButton.setDelegate(() -> {
@@ -4895,7 +4893,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                 boolean animateAvatar = updateHelper.typingProgres > 0 && (!SharedConfig.useThreeLinesLayout || hasTags());
                 if (animateAvatar) {
                     float alpha = 1f - updateHelper.typingProgres;
-                    canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (255 * alpha), Canvas.ALL_SAVE_FLAG);
+                    // the layer only isolates the fading dp(18) sender avatar, so there is no reason
+                    // to give it the whole cell as an offscreen buffer on every frame of the fade
+                    int fadePad = dp(6);
+                    canvas.saveLayerAlpha(
+                        (int) params.originalAvatarRect.left - fadePad, (int) params.originalAvatarRect.top - fadePad - dp(14),
+                        (int) params.originalAvatarRect.right + fadePad, (int) params.originalAvatarRect.bottom + fadePad + dp(14),
+                        (int) (255 * alpha), Canvas.ALL_SAVE_FLAG);
                     float top;
                     if (updateHelper.typingOutToTop) {
                         top = -dp(14) * updateHelper.typingProgres;
@@ -4929,38 +4933,42 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
             if (thumbsCount > 0 && updateHelper.typingProgres != 1f) {
                 float alpha = 1f;
+                boolean thumbsFadeLayer = false;
                 if (updateHelper.typingProgres > 0) {
-                    alpha = (1f - updateHelper.typingProgres);
-                    canvas.saveLayerAlpha(0, 0, getWidth(), getHeight(), (int) (255 * alpha), Canvas.ALL_SAVE_FLAG);
-                    float top;
-                    if (updateHelper.typingOutToTop) {
-                        top = -dp(14) * updateHelper.typingProgres;
-                    } else {
-                        top = dp(14) * updateHelper.typingProgres;
+                    // same here: the layer only isolates the fading thumbnails, so size it to the
+                    // thumbs (plus the dp(14) typing shift) rather than the whole cell
+                    float thumbsLeft = Float.MAX_VALUE, thumbsTop = Float.MAX_VALUE;
+                    float thumbsRight = -Float.MAX_VALUE, thumbsBottom = -Float.MAX_VALUE;
+                    for (int i = 0; i < thumbsCount; ++i) {
+                        if (!thumbImageSeen[i]) {
+                            continue;
+                        }
+                        thumbsLeft = Math.min(thumbsLeft, thumbImage[i].getImageX());
+                        thumbsTop = Math.min(thumbsTop, thumbImage[i].getImageY());
+                        thumbsRight = Math.max(thumbsRight, thumbImage[i].getImageX2());
+                        thumbsBottom = Math.max(thumbsBottom, thumbImage[i].getImageY2());
                     }
-                    canvas.translate(0, top);
+                    if (thumbsRight > thumbsLeft && thumbsBottom > thumbsTop) {
+                        alpha = (1f - updateHelper.typingProgres);
+                        float top;
+                        if (updateHelper.typingOutToTop) {
+                            top = -dp(14) * updateHelper.typingProgres;
+                        } else {
+                            top = dp(14) * updateHelper.typingProgres;
+                        }
+                        int thumbPad = dp(2);
+                        canvas.saveLayerAlpha(
+                            (int) thumbsLeft - thumbPad, (int) thumbsTop - thumbPad - dp(14),
+                            (int) thumbsRight + thumbPad, (int) thumbsBottom + thumbPad + dp(14),
+                            (int) (255 * alpha), Canvas.ALL_SAVE_FLAG);
+                        canvas.translate(0, top);
+                        thumbsFadeLayer = true;
+                    }
                 }
                 for (int i = 0; i < thumbsCount; ++i) {
                     if (!thumbImageSeen[i]) {
                         continue;
                     }
-                    if (thumbBackgroundPaint == null) {
-                        thumbBackgroundPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
-                        thumbBackgroundPaint.setShadowLayer(dp(1.34f), 0, dp(0.34f), 0x18000000);
-                        thumbBackgroundPaint.setColor(0x00000000);
-                    }
-                    AndroidUtilities.rectTmp.set(
-                            thumbImage[i].getImageX(),
-                            thumbImage[i].getImageY(),
-                            thumbImage[i].getImageX2(),
-                            thumbImage[i].getImageY2()
-                    );
-                    //canvas.drawRoundRect(
-                    //        AndroidUtilities.rectTmp,
-                    //        thumbImage[i].getRoundRadius()[0],
-                    //        thumbImage[i].getRoundRadius()[1],
-                    //        thumbBackgroundPaint
-                    //);
                     thumbImage[i].draw(canvas);
                     if (drawSpoiler[i]) {
                         if (thumbPath == null) {
@@ -4968,6 +4976,14 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         } else {
                             thumbPath.rewind();
                         }
+                        // rectTmp is shared and ImageReceiver.draw() rewrites it, so set it here,
+                        // right before the clip path is built, instead of before the draw
+                        AndroidUtilities.rectTmp.set(
+                                thumbImage[i].getImageX(),
+                                thumbImage[i].getImageY(),
+                                thumbImage[i].getImageX2(),
+                                thumbImage[i].getImageY2()
+                        );
                         thumbPath.addRoundRect(AndroidUtilities.rectTmp, thumbImage[i].getRoundRadius()[0], thumbImage[i].getRoundRadius()[1], Path.Direction.CW);
 
                         canvas.save();
@@ -4992,7 +5008,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 }
 
-                if (updateHelper.typingProgres > 0) {
+                if (thumbsFadeLayer) {
                     canvas.restore();
                 }
             }

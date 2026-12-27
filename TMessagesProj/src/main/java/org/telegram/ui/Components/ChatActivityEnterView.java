@@ -20796,6 +20796,9 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
         StaticLayout stableLayout;
         String stableLayoutText;
         int stableLayoutWidth;
+        StaticLayout transitionLayout;
+        int transitionLayoutWidth;
+        int transitionLayoutColor;
 
         float replaceTransition;
 
@@ -20925,17 +20928,29 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
 
                 inLayout = new StaticLayout(replaceIn, textPaint, getMeasuredWidth(), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
                 outLayout = new StaticLayout(replaceOut, textPaint, getMeasuredWidth(), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
+                // replaceStable got its stub spans rewritten just above, so the cached transition
+                // layout built from it cannot be reused
+                transitionLayout = null;
 
                 replaceTransition = 1f;
             } else {
+                boolean stableChanged = false;
                 if (replaceStable == null) {
                     replaceStable = new SpannableStringBuilder(newString);
+                    stableChanged = true;
                 }
                 if (replaceStable.length() == 0 || replaceStable.length() != newString.length()) {
                     replaceStable.clear();
                     replaceStable.append(newString);
+                    stableChanged = true;
                 } else {
+                    if (!TextUtils.equals(replaceStable, newString)) {
+                        stableChanged = true;
+                    }
                     replaceStable.replace(replaceStable.length() - 1, replaceStable.length(), newString, newString.length() - 1 - (newString.length() - replaceStable.length()), newString.length());
+                }
+                if (stableChanged) {
+                    transitionLayout = null;
                 }
             }
 
@@ -20963,6 +20978,14 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 canvas.restore();
                 left = x + staticLayout.getLineWidth(0);
             } else {
+                // the cross-fade below runs frame by frame for ~116ms on every second tick, so the
+                // stable-part layout is built once per second instead of once per frame
+                final int transitionWidth = getMeasuredWidth();
+                if (transitionLayout == null || transitionLayoutWidth != transitionWidth || transitionLayoutColor != textPaint.getColor()) {
+                    transitionLayoutWidth = transitionWidth;
+                    transitionLayoutColor = textPaint.getColor();
+                    transitionLayout = new StaticLayout(replaceStable, textPaint, transitionWidth, Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
+                }
                 if (inLayout != null) {
                     canvas.save();
                     textPaint.setAlpha((int) (255 * (1f - replaceTransition)));
@@ -20981,7 +21004,7 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
 
                 canvas.save();
                 textPaint.setAlpha(255);
-                StaticLayout staticLayout = new StaticLayout(replaceStable, textPaint, getMeasuredWidth(), Layout.Alignment.ALIGN_NORMAL, 1.0f, 0.0f, false);
+                StaticLayout staticLayout = transitionLayout;
                 canvas.translate(x, y - staticLayout.getHeight() / 2f);
                 staticLayout.draw(canvas);
                 canvas.restore();

@@ -178,21 +178,12 @@ public class NekoConfig {
     public static ConfigItem sendReadMessagePackets = ghostDelegate("sendReadMessagePackets", true,
             () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isSendReadMessagePackets(),
             v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setSendReadMessagePackets(v));
-    public static ConfigItem sendReadStoriesPackets = ghostDelegate("sendReadStoriesPackets", true,
-            () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isSendReadStoriesPackets(),
-            v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setSendReadStoriesPackets(v));
     public static ConfigItem sendOnlinePackets = ghostDelegate("sendOnlinePackets", true,
             () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isSendOnlinePackets(),
             v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setSendOnlinePackets(v));
-    public static ConfigItem sendUploadProgress = ghostDelegate("sendUploadProgress", true,
-            () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isSendUploadProgress(),
-            v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setSendUploadProgress(v));
     public static ConfigItem sendOfflinePacketAfterOnline = ghostDelegate("sendOfflinePacketAfterOnline", false,
             () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isSendOfflinePacketAfterOnline(),
             v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setSendOfflinePacketAfterOnline(v));
-    public static ConfigItem markReadAfterSend = ghostDelegate("markReadAfterSend", true,
-            () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isMarkReadAfterSend(),
-            v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setMarkReadAfterSend(v));
     public static ConfigItem useScheduledMessages = ghostDelegate("useScheduledMessages", false,
             () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isUseScheduledMessages(),
             v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setUseScheduledMessages(v));
@@ -200,22 +191,6 @@ public class NekoConfig {
     public static ConfigItem showGhostModeStatus = addConfig("showGhostModeStatus", configTypeBool, false);
     public static ConfigItem navigationDrawerEnabled = addConfig("navigationDrawerEnabled", configTypeBool, false);
 
-    // --- Locked Status ---
-    public static ConfigItem sendReadMessagePacketsLocked = ghostDelegate("sendReadMessagePacketsLocked", false,
-            () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isSendReadMessagePacketsLocked(),
-            v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setSendReadMessagePacketsLocked(v));
-    public static ConfigItem sendReadStoriesPacketsLocked = ghostDelegate("sendReadStoriesPacketsLocked", false,
-            () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isSendReadStoriesPacketsLocked(),
-            v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setSendReadStoriesPacketsLocked(v));
-    public static ConfigItem sendOnlinePacketsLocked = ghostDelegate("sendOnlinePacketsLocked", false,
-            () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isSendOnlinePacketsLocked(),
-            v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setSendOnlinePacketsLocked(v));
-    public static ConfigItem sendUploadProgressLocked = ghostDelegate("sendUploadProgressLocked", false,
-            () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isSendUploadProgressLocked(),
-            v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setSendUploadProgressLocked(v));
-    public static ConfigItem sendOfflinePacketAfterOnlineLocked = ghostDelegate("sendOfflinePacketAfterOnlineLocked", false,
-            () -> AyuGhostController.getInstance(UserConfig.selectedAccount).isSendOfflinePacketAfterOnlineLocked(),
-            v -> AyuGhostController.getInstance(UserConfig.selectedAccount).setSendOfflinePacketAfterOnlineLocked(v));
     // --- Ghost Mode ---
 
     private static ConfigItem ghostDelegate(String key, boolean defaultValue,

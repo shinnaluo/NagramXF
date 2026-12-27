@@ -630,12 +630,12 @@ public class StoriesController {
             }
         }
         long dialogId = DialogObject.getPeerDialogId(userStories.peer);
-        boolean loaded = preloadStory(dialogId, userStories.stories.get(preloadPosition));
+        boolean loaded = preloadStory(dialogId, userStories.stories.get(preloadPosition), false);
         if (preloadPosition > 0) {
-            loaded |= preloadStory(dialogId, userStories.stories.get(preloadPosition - 1));
+            loaded |= preloadStory(dialogId, userStories.stories.get(preloadPosition - 1), false);
         }
         if (preloadPosition < userStories.stories.size() - 1) {
-            loaded |= preloadStory(dialogId, userStories.stories.get(preloadPosition + 1));
+            loaded |= preloadStory(dialogId, userStories.stories.get(preloadPosition + 1), false);
         }
         // charge the budget only for peers we really queued files for, otherwise peers that need
         // nothing silently shrink the prefetch window of the ones that do
@@ -644,7 +644,9 @@ public class StoriesController {
         }
     }
 
-    private boolean preloadStory(long dialogId, TL_stories.StoryItem storyItem) {
+    // withVideoFile: whether the whole video may be queued as well. The dialogs list only paints the preview thumb,
+    // pulling the full video of every peer it lists is background traffic nothing on that screen ever shows.
+    private boolean preloadStory(long dialogId, TL_stories.StoryItem storyItem, boolean withVideoFile) {
         if (storyItem.attachPath != null) {
             return false;
         }
@@ -657,7 +659,9 @@ public class StoriesController {
         boolean loaded = false;
         if (isVideo) {
             TLRPC.PhotoSize size = FileLoader.getClosestPhotoSizeWithSize(storyItem.media.getDocument().thumbs, 1000);
-            FileLoader.getInstance(currentAccount).loadFile(getStoryVideoDocument(currentAccount, storyItem), storyItem, FileLoader.PRIORITY_LOW, 1);
+            if (withVideoFile) {
+                FileLoader.getInstance(currentAccount).loadFile(getStoryVideoDocument(currentAccount, storyItem), storyItem, FileLoader.PRIORITY_LOW, 1);
+            }
             FileLoader.getInstance(currentAccount).loadFile(ImageLocation.getForDocument(size, storyItem.media.getDocument()), storyItem, "jpg", FileLoader.PRIORITY_LOW, 1);
             loaded = true;
         } else {
@@ -948,7 +952,7 @@ public class StoriesController {
                     changed = true;
                     currentUserStory.stories.add(newStory);
                     FileLog.d("StoriesController add new story id=" + newStory.id + " total stories count " + currentUserStory.stories.size());
-                    preloadStory(dialogId, newStory);
+                    preloadStory(dialogId, newStory, true);
                     notify = true;
                     applyToList(currentUserStory);
                 }
@@ -1616,7 +1620,7 @@ public class StoriesController {
                             for (int j = 0; j < userStories2.stories.size(); j++) {
                                 if (userStories2.stories.get(j).id == res.stories.get(i).id) {
                                     userStories2.stories.set(j, res.stories.get(i));
-                                    preloadStory(dialogId, res.stories.get(i));
+                                    preloadStory(dialogId, res.stories.get(i), true);
                                 }
                             }
                         }
