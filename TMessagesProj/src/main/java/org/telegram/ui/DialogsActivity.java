@@ -4340,6 +4340,9 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             };
             viewPage.listView.setVerticalScrollBarEnabled(true);
             viewPage.listView.setInstantClick(true);
+            // Keep a few extra detached cells (default is 2) so scrolling the list back over a row
+            // does not have to rebuild its message layouts, avatar request and folder tags again.
+            viewPage.listView.setItemViewCacheSize(6);
             viewPage.layoutManager = new LinearLayoutManager(context) {
 
                 @Override

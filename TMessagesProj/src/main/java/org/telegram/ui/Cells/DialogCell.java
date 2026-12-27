@@ -17,6 +17,7 @@ import android.animation.AnimatorListenerAdapter;
 import android.animation.ValueAnimator;
 import android.annotation.SuppressLint;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.ColorFilter;
@@ -217,6 +218,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private TimerDrawable timerDrawable;
     private Paint timerPaint;
     private Paint timerPaint2;
+    private Bitmap timerDominantBitmap;
+    private int timerDominantColor;
     public boolean isMonoForumTopicDialog;
     public boolean isSavedDialog;
     public boolean isSavedDialogCell;
@@ -5383,8 +5386,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 } else {
                     timerPaint.setShader(null);
-                    if (avatarImage.getBitmap() != null && !avatarImage.getBitmap().isRecycled()) {
-                        timerPaint.setColor(AndroidUtilities.getDominantColor(avatarImage.getBitmap()));
+                    final Bitmap timerBitmap = avatarImage.getBitmap();
+                    if (timerBitmap != null && !timerBitmap.isRecycled()) {
+                        // getDominantColor reads 100 pixels; running it on every frame of a scrolling list
+                        // is far too expensive, and the avatar bitmap stays the same until the cell rebinds.
+                        if (timerBitmap != timerDominantBitmap) {
+                            timerDominantColor = AndroidUtilities.getDominantColor(timerBitmap);
+                            timerDominantBitmap = timerBitmap;
+                        }
+                        timerPaint.setColor(timerDominantColor);
                     } else if (avatarImage.getDrawable() instanceof VectorAvatarThumbDrawable){
                         VectorAvatarThumbDrawable vectorAvatarThumbDrawable = (VectorAvatarThumbDrawable) avatarImage.getDrawable();
                         timerPaint.setColor(vectorAvatarThumbDrawable.gradientTools.getAverageColor());
