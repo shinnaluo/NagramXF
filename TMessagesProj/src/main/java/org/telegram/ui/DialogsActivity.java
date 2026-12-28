@@ -4879,7 +4879,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         // is the band the header, its glass and its shadow sit in, while the rows redraw themselves
                         // as they are offset (and any row that is recycled invalidates its own bounds). Invalidating
                         // the whole fragment instead rebuilt every visible row on every frame of the scroll.
-                        fragmentView.invalidate(0, 0, fragmentView.getWidth(), getHeaderBandInvalidateBottom());
+                        ContentView contentView = (ContentView) fragmentView;
+                        contentView.invalidate(0, 0, contentView.getWidth(), contentView.getHeaderBandInvalidateBottom());
                     }
                     if (initialDialogsType != DIALOGS_TYPE_WIDGET && wasManualScroll && recyclerView.getChildCount() > 0) {
                         if (firstVisiblePosition != RecyclerView.NO_POSITION) {
