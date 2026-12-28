@@ -1,10 +1,12 @@
 package tw.nekomimi.nekogram.helpers;
 
+import org.telegram.ui.Adapters.DrawerLayoutAdapter;
 import org.telegram.ui.MainTabsConfigManager;
 
 import java.util.ArrayList;
 
 import xyz.nextalone.nagram.NaConfig;
+import xyz.nextalone.nagram.helper.DrawerMenuHelper;
 
 public final class MainTabsHelper {
     public static final int MAIN_TABS_HEIGHT = 56;
@@ -76,6 +78,32 @@ public final class MainTabsHelper {
 
     public static void setBottomBarDisplayMode(int mode) {
         NaConfig.INSTANCE.getMainTabsDisplayMode().setConfigInt(mode);
+    }
+
+    /**
+     * Whether a configurable sidebar / overflow row opens the same screen as one of the tabs the
+     * bottom bar is showing right now. While that tab is up the row is a second way into a page the
+     * user can already reach in one tap, so the overflow menu drops it; hiding the tab (or the whole
+     * bar) puts the row back, because then the menu is the only way in.
+     */
+    public static boolean isDuplicateOfMainTab(int id) {
+        if (getBottomBarDisplayMode() == BOTTOM_BAR_MODE_HIDE) {
+            return false; // no bar on screen: the menu must keep every entry
+        }
+        if (id == DrawerMenuHelper.ID_MY_PROFILE) {
+            return MainTabsConfigManager.isTabEnabled(MainTabsConfigManager.TabType.PROFILE);
+        } else if (id == DrawerMenuHelper.ID_CONTACTS) {
+            // a contacts tab switched over to the news feed does not open the contacts list
+            return MainTabsConfigManager.isTabEnabled(MainTabsConfigManager.TabType.CONTACTS)
+                    && !MainTabsConfigManager.rendersFeed(MainTabsConfigManager.TabType.CONTACTS);
+        } else if (id == DrawerMenuHelper.ID_SETTINGS) {
+            return MainTabsConfigManager.isTabEnabled(MainTabsConfigManager.TabType.SETTINGS);
+        } else if (id == DrawerMenuHelper.ID_CALLS) {
+            return MainTabsConfigManager.isTabEnabled(MainTabsConfigManager.TabType.CALLS);
+        } else if (id == DrawerLayoutAdapter.nkbtnRecentChats) {
+            return MainTabsConfigManager.isTabEnabled(MainTabsConfigManager.TabType.CHATS);
+        }
+        return false;
     }
 
     private static int getTabPosition(MainTabsConfigManager.TabType type, int fallback) {

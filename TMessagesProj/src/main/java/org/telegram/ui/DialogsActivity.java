@@ -14506,6 +14506,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             if (!MainMenuActions.isSupported(id)) {
                 continue;
             }
+            if (MainTabsHelper.isDuplicateOfMainTab(id)) {
+                // the bottom bar already opens this page in one tap, so keeping the row here would
+                // offer the same destination twice; it comes back as soon as that tab is hidden
+                continue;
+            }
             DrawerMenuHelper.Entry entry = DrawerMenuHelper.entryFor(id);
             if (entry == null) {
                 continue;
