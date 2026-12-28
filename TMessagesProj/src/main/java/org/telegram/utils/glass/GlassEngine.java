@@ -47,6 +47,16 @@ public class GlassEngine {
     private static final long GLASS_SCROLL_FRAME_INTERVAL_MS = 16;
     private long lastScrollRebuildTime;
 
+    /**
+     * Dragging is the slow half of a scroll - a finger moves the content a few pixels per frame, and the band
+     * behind it is re-captured and re-blurred for that. On a 120Hz screen 16ms means every other frame, i.e. the
+     * most expensive work of the screen twice per displayed frame; a blurred band cannot show the difference
+     * between 60Hz and 30Hz, so while a finger is on a list the rebuild drops to this interval and the frames in
+     * between stay free. Flinging is frozen entirely elsewhere, and the first frame of a drag still rebuilds.
+     */
+    private static final long GLASS_DRAGGING_REBUILD_INTERVAL_MS = 33;
+    private int draggingScrollViews;
+
 
 
     private GlassInvalidationListener glassInvalidationListener;
@@ -224,8 +234,21 @@ public class GlassEngine {
             }
         });
         recyclerListView.addOnScrollListener(new RecyclerView.OnScrollListener() {
+            private boolean dragging;
+
             @Override
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
+                final boolean draggingNow = newState == RecyclerView.SCROLL_STATE_DRAGGING;
+                if (draggingNow != dragging) {
+                    dragging = draggingNow;
+                    if (draggingNow) {
+                        draggingScrollViews++;
+                        // the frame a drag starts on still rebuilds: the capture has to match where the list is
+                        lastScrollRebuildTime = 0;
+                    } else {
+                        draggingScrollViews--;
+                    }
+                }
                 scrollGenerationId++;
             }
 
@@ -465,8 +488,9 @@ public class GlassEngine {
         final int gateBlockingMask = positionsFollowScroll
             ? (FLAG_INVALIDATED_OTHER | FLAG_INVALIDATED_THEMED | FLAG_INVALIDATED_LITE_MODE)
             : (FLAG_INVALIDATED_POSITIONS | FLAG_INVALIDATED_OTHER | FLAG_INVALIDATED_THEMED | FLAG_INVALIDATED_LITE_MODE);
+        final long scrollFrameInterval = draggingScrollViews > 0 ? GLASS_DRAGGING_REBUILD_INTERVAL_MS : GLASS_SCROLL_FRAME_INTERVAL_MS;
         if (scrollInvalidated
-                && now - lastScrollRebuildTime < GLASS_SCROLL_FRAME_INTERVAL_MS
+                && now - lastScrollRebuildTime < scrollFrameInterval
                 && (!hasInvalidatedPositionsOrVisibility || positionsFollowScroll)
                 && !hasInvalidatedDrawables
                 && (flags & gateBlockingMask) == 0) {

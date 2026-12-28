@@ -374,7 +374,10 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
             @Override
             protected void dispatchDraw(@NonNull Canvas canvas) {
                 viewsDrawInParent.clear();
-                for (int i = 0; i < getChildCount(); i++) {
+                // the draw order is descending adapter position, and the list handed its children out in
+                // ascending adapter order, so walk the children backwards instead of paying a TimSort
+                // (which allocates a temporary array) on every frame of this collapsed strip
+                for (int i = getChildCount() - 1; i >= 0; i--) {
                     StoryCell storyCell = (StoryCell) getChildAt(i);
                     storyCell.position = getChildAdapterPosition(storyCell);
                     storyCell.drawInParent = true;
@@ -383,7 +386,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
                     viewsDrawInParent.add(storyCell);
                 }
 
-                Collections.sort(viewsDrawInParent, comparator);
+                sortDrawOrderIfNeeded();
                 for (int i = 0; i < viewsDrawInParent.size(); i++) {
                     StoryCell cell = viewsDrawInParent.get(i);
                     int restoreCount = canvas.save();
@@ -700,6 +703,22 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
 
     Comparator<StoryCell> comparator = (o1, o2) -> o2.position - o1.position;
 
+    /**
+     * Draw order is descending adapter position (see {@link #comparator}). {@link #viewsDrawInParent} is rebuilt
+     * from the strip's children on every dispatchDraw, so re-sorting it every frame paid a TimSort, and TimSort
+     * allocates a temporary array per call, i.e. one allocation per frame while this strip is on screen. In the
+     * steady state the RecyclerView hands the children out already in descending order here, so verify that and
+     * only fall back to the sort when item animations really attached them out of order.
+     */
+    private void sortDrawOrderIfNeeded() {
+        for (int i = 1, size = viewsDrawInParent.size(); i < size; i++) {
+            if (viewsDrawInParent.get(i - 1).position < viewsDrawInParent.get(i).position) {
+                Collections.sort(viewsDrawInParent, comparator);
+                return;
+            }
+        }
+    }
+
     @Override
     protected void dispatchDraw(Canvas canvas) {
         canvas.save();
@@ -977,7 +996,7 @@ public class DialogStoriesCell extends FrameLayout implements NotificationCenter
 
         super.dispatchDraw(canvas);
         if (currentState >= 0 && currentState != COLLAPSED_STATE) {
-            Collections.sort(viewsDrawInParent, comparator);
+            sortDrawOrderIfNeeded();
             for (int i = 0; i < viewsDrawInParent.size(); i++) {
                 StoryCell cell = viewsDrawInParent.get(i);
                 canvas.save();

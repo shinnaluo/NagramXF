@@ -462,6 +462,15 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         };
 
         Runnable updateListRunnable = () -> {
+            if (listView != null && listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+                // the finger went down (or a fling started) inside these 36 ms: the diff below rebuilds the whole
+                // row list and re-lays out the rows that moved, which is exactly the wrong work to put on the
+                // frames the user is waiting for. updateDialogsOnNextDraw already keeps the drawn rows for later,
+                // so carry the rebuild over to the standstill instead of dropping it
+                updating = false;
+                listView.updateListWhenIdle = true;
+                return;
+            }
             dialogsAdapter.updateList(saveScrollPositionRunnable);
             invalidateScrollY = true;
             listView.updateDialogsOnNextDraw = true;
@@ -513,6 +522,13 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                 return;
             }
             if (updating) {
+                return;
+            }
+            if (listView != null && listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+                // the list is being dragged or is still flinging: a diff + dispatchUpdatesTo here would land in
+                // the middle of the frames the user is scrolling through. Keep the request and run it as soon as
+                // the list settles (onScrollStateChanged -> IDLE below)
+                listView.updateListWhenIdle = true;
                 return;
             }
             updating = true;
@@ -957,21 +973,82 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return (int) h;
         }
 
-        /** The bottom of the band the header is drawn into; only grows, so a shrunk header never leaves a strip. */
+        /** The bottom of the band the header was last drawn into. */
         private int headerBandInvalidateBottom;
 
-        private int getHeaderBandInvalidateBottom() {
+        private int headerBandBottom() {
             int bottom = getActionBarTop() + getActionBarFullHeight() + dp(24);
             if (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && !foldersAtBottom) {
                 // the folders sit right under the action bar and move with it, they are not part of the full height
                 bottom = Math.max(bottom, filterTabsView.getBottom() + dp(24));
             }
-            bottom = Math.max(bottom, headerBandInvalidateBottom);
             if (fragmentView != null) {
                 bottom = Math.min(bottom, fragmentView.getHeight());
             }
-            headerBandInvalidateBottom = bottom;
             return bottom;
+        }
+
+        /**
+         * While a finger drags the list, the only thing inside the band that changes between frames is the frosted
+         * glass, and that is captured and blurred at its own slower drag cadence (GlassEngine's dragging interval).
+         * Re-recording the band at the display's rate shows nothing that changed, so the band follows the same
+         * interval while a drag is under way; the frame that lands past it draws whatever the skipped frames would
+         * have. The header itself moves by translation and scale, which are applied when the node is composited and
+         * do not need the band re-recorded at all.
+         */
+        private static final long HEADER_BAND_DRAGGING_INTERVAL_MS = 33;
+        /**
+         * A fling gets an even longer one, but not an unlimited one: the action bar under the fling scrim is frozen
+         * (nothing behind it is captured again until the list settles) and the stories ring re-records itself the
+         * moment its collapse progress moves, so the band itself has nothing to show that those two do not already
+         * cover. A backstop is still kept, so a fling that ends without a settle event cannot leave the band stale.
+         */
+        private static final long HEADER_BAND_SETTLING_INTERVAL_MS = 100;
+        private long lastHeaderBandInvalidateTime;
+        private boolean headerBandInvalidatePending;
+
+        /**
+         * Redraws the band the header, its glass and its shadow sit in. The band follows the header instead of only
+         * growing: the overscroll stretch and the search field both push it down while they are up, and a band frozen
+         * at that height used to be invalidated on every frame of every later scroll - the stories ring and the rows
+         * under it re-recorded each frame for nothing. Whatever the previous frame covered is still included, so a
+         * band that shrinks never leaves a strip of the old one behind.
+         */
+        private void invalidateHeaderBand() {
+            final long now = android.os.SystemClock.uptimeMillis();
+            final int scrollState = viewPages != null && viewPages[0].listView != null
+                ? viewPages[0].listView.getScrollState() : RecyclerView.SCROLL_STATE_IDLE;
+            final long interval;
+            if (scrollState == RecyclerView.SCROLL_STATE_DRAGGING) {
+                interval = HEADER_BAND_DRAGGING_INTERVAL_MS;
+            } else if (scrollState == RecyclerView.SCROLL_STATE_SETTLING) {
+                interval = HEADER_BAND_SETTLING_INTERVAL_MS;
+            } else {
+                interval = 0;
+            }
+            if (interval > 0 && now - lastHeaderBandInvalidateTime < interval) {
+                headerBandInvalidatePending = true;
+                return;
+            }
+            lastHeaderBandInvalidateTime = now;
+            invalidateHeaderBandNow();
+        }
+
+        private void invalidateHeaderBandNow() {
+            headerBandInvalidatePending = false;
+            int bottom = headerBandBottom();
+            int covered = Math.max(bottom, headerBandInvalidateBottom);
+            headerBandInvalidateBottom = bottom;
+            invalidate(0, 0, getWidth(), covered);
+        }
+
+        /** A drag that ended inside a skipped window still gets its last band drawn, instead of waiting for the next one. */
+        private void invalidateHeaderBandIfPending() {
+            if (!headerBandInvalidatePending) {
+                return;
+            }
+            lastHeaderBandInvalidateTime = android.os.SystemClock.uptimeMillis();
+            invalidateHeaderBandNow();
         }
 
         public int getActionBarTop() {
@@ -1055,8 +1132,27 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
          */
         private boolean isFlingingWithGlassFrozen() {
             DialogsRecyclerView dialogsListView = viewPages != null ? viewPages[0].listView : null;
-            return dialogsListView != null && dialogsListView.getScrollState() == RecyclerView.SCROLL_STATE_SETTLING;
+            final boolean frozen = dialogsListView != null && dialogsListView.getScrollState() == RecyclerView.SCROLL_STATE_SETTLING;
+            if (frozen) {
+                // remembered so that the settle only has to redraw the band the scrim actually covered
+                glassFrozeThisGesture = true;
+            }
+            return frozen;
         }
+
+        /** Nothing but the header band was covered by the fling scrim, so the settle draws that band again and no more. */
+        public void drawHeaderGlassAgainIfFrozen() {
+            if (!glassFrozeThisGesture) {
+                // a drag that stopped between two throttle windows still has one band frame owed to it
+                invalidateHeaderBandIfPending();
+                return;
+            }
+            glassFrozeThisGesture = false;
+            lastHeaderBandInvalidateTime = 0;
+            invalidateHeaderBand();
+        }
+
+        private boolean glassFrozeThisGesture;
 
         /**
          * The frosted glass behind the header is captured and blurred again whenever the engine is marked dirty,
@@ -1857,6 +1953,8 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     public class DialogsRecyclerView extends BlurredRecyclerView implements StoriesListPlaceProvider.ClippedView {
 
         public boolean updateDialogsOnNextDraw;
+        /** a row-list rebuild was asked for while the list was moving; it runs at the next standstill */
+        public boolean updateListWhenIdle;
         private boolean firstLayout = true;
 
         /** Positions whose content was refreshed out of band; notified in one batch once the frame is drawn. */
@@ -4837,12 +4935,19 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         scrollingManually = false;
                     }
                     if (newState == RecyclerView.SCROLL_STATE_IDLE) {
-                        if (fragmentView != null) {
-                            // the header glass was frozen while flinging, draw it again now that it can be captured
-                            fragmentView.invalidate();
+                        if (fragmentView != null && fragmentView instanceof ContentView) {
+                            // the header glass was frozen while flinging, draw it again now that it can be captured;
+                            // only the header band was covered by the plain scrim, so only it has to be drawn again
+                            ((ContentView) fragmentView).drawHeaderGlassAgainIfFrozen();
                         }
                         wasManualScroll = false;
                         disableActionBarScrolling = false;
+                        if (viewPage.listView.updateListWhenIdle && !isPaused) {
+                            // the row-list rebuild that was carried over from a mid-scroll update; it posts the
+                            // diff on the normal 36 ms path, and by then the list is idle again
+                            viewPage.listView.updateListWhenIdle = false;
+                            viewPage.updateList(false);
+                        }
                         if (waitingForScrollFinished) {
                             waitingForScrollFinished = false;
                             if (updatePullAfterScroll) {
@@ -4880,7 +4985,7 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         // as they are offset (and any row that is recycled invalidates its own bounds). Invalidating
                         // the whole fragment instead rebuilt every visible row on every frame of the scroll.
                         ContentView contentView = (ContentView) fragmentView;
-                        contentView.invalidate(0, 0, contentView.getWidth(), contentView.getHeaderBandInvalidateBottom());
+                        contentView.invalidateHeaderBand();
                     }
                     if (initialDialogsType != DIALOGS_TYPE_WIDGET && wasManualScroll && recyclerView.getChildCount() > 0) {
                         if (firstVisiblePosition != RecyclerView.NO_POSITION) {
@@ -6045,7 +6150,12 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         dialogStoriesCell.setOverscroll(storiesOverscroll);
         viewPage.listView.setViewsOffset(storiesOverscroll);
         viewPage.listView.setOverScrollMode(storiesOverscroll != 0 ? RecyclerView.OVER_SCROLL_NEVER : RecyclerView.OVER_SCROLL_ALWAYS);
-        fragmentView.invalidate();
+        // The rows move by a translation of their own node (setViewsOffset already invalidates the list) and the
+        // stories cell invalidates itself, so the only thing this frame really redraws is the band the header and
+        // the pulled-down ring sit in - which grows with the overscroll. Invalidating the whole fragment instead
+        // rebuilt every visible row on every frame of the pull.
+        ContentView contentView = (ContentView) fragmentView;
+        contentView.invalidateHeaderBandNow();
         if (storiesOverscroll > dp(90) && !storiesOverscrollCalled) {
             if (dialogStoriesCell.openOverscrollSelectedStory()) {
                 storiesOverscrollCalled = true;
@@ -7471,9 +7581,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         }
     }
 
-    // The chat list's list_view (reads.md §6): a standstill's rows, checked every 500 ms while resumed.
+    // The chat list's list_view (reads.md §6): a standstill's rows while resumed. Every round costs a main-thread
+    // wake-up plus a child walk, and most rounds of a standing list find no unread channel row at all - so the
+    // round that finds nothing backs the timer off to the standstill window itself instead of firing at 2 Hz.
+    private static final long LIST_VIEW_TICK_ACTIVE_MS = 500;
+    private static final long LIST_VIEW_TICK_QUIET_MS = 2000; // FeedTelemetry.ListViews.STILL, package-private there
     private final FeedTelemetry.ListViews listViews = FeedReports.listViews(currentAccount);
     private final Runnable listViewTick = this::listViewTick;
+    private long listViewTickInterval = LIST_VIEW_TICK_ACTIVE_MS;
 
     /**
      * The list standing still on screen (not scrolling, not searching, nothing over it, its tab selected) with its channel
@@ -7482,15 +7597,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
     private void listViewTick() {
         if (initialDialogsType != DIALOGS_TYPE_DEFAULT) return; // a picker is not the chat list
         AndroidUtilities.cancelRunOnUIThread(listViewTick);
-        AndroidUtilities.runOnUIThread(listViewTick, 500);
+        AndroidUtilities.runOnUIThread(listViewTick, listViewTickInterval);
         RecyclerListView list = viewPages != null && viewPages[0] != null ? viewPages[0].listView : null;
         // On a tablet a chat opened beside the list ends the standstill (reads.md §9).
         INavigationLayout right = AndroidUtilities.isTablet() && getParentActivity() instanceof LaunchActivity ? ((LaunchActivity) getParentActivity()).getRightActionBarLayout() : null;
         if (list == null || searchIsShowed || list.getScrollState() != RecyclerView.SCROLL_STATE_IDLE || !FeedReports.isOnView(this) || right != null && right.getLastFragment() != null) {
+            listViewTickInterval = LIST_VIEW_TICK_ACTIVE_MS; // a stop re-arms below through the direct call
             listViews.moved();
             return;
         }
-        ArrayList<long[]> rows = new ArrayList<>();
+        // built only when a row actually has something to report: the tick runs twice a second all the while
+        // the chat list is up, and most of those rounds find no unread channel row at all
+        ArrayList<long[]> rows = null;
         float top = list.getPaddingTop() + scrollYOffset, bottom = list.getHeight() - list.getPaddingBottom();
         for (int i = 0; i < list.getChildCount(); i++) {
             View child = list.getChildAt(i);
@@ -7501,8 +7619,17 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             int post = dialog.top_message; // an album's lowest of the parts the row previews
             ArrayList<MessageObject> shown = getMessagesController().dialogMessage.get(dialogId);
             if (shown != null) for (MessageObject m : shown) if (m.getId() > 0) post = Math.min(post, m.getId());
+            if (rows == null) rows = new ArrayList<>();
             rows.add(new long[] {dialogId, post, (long) child.getY()}); // moved by a new message: its 2 s start again
         }
+        if (rows == null) {
+            // nothing to report: the same as still(empty) - the rows recorded last round end where they were,
+            // and nothing new can start standing still before the next round: wait one standstill window
+            listViewTickInterval = LIST_VIEW_TICK_QUIET_MS;
+            listViews.moved();
+            return;
+        }
+        listViewTickInterval = LIST_VIEW_TICK_ACTIVE_MS; // a standstill being measured needs one sample per 500 ms
         listViews.still(rows);
     }
 
@@ -7536,10 +7663,16 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     final ViewPage page = viewPages[a];
                     // The dialogs are usually the same ones in the same slots after a chat, and a full notify then
                     // rebinds every attached row - including the ones the blur overscan keeps alive above the list,
-                    // which are never drawn. Rebuild the item list instead and let the list refresh only the rows it
-                    // draws (updateDialogsOnNextDraw already does that, on the same idle frame), falling back to the
-                    // notify whenever the rows really changed.
-                    if (page.listView != null && page.dialogsAdapter.updateItemListInPlace()) {
+                    // which are never drawn. Diff the row list instead: a row that really moved (a new post lifts
+                    // the channel this chat was in to the top) would otherwise drop every attached view through
+                    // notifyDataSetChanged, exactly on the frame the user starts scrolling. updateList dispatches
+                    // only the rows that changed and leaves the overscan ones alone; updateDialogsOnNextDraw still
+                    // refreshes the content of the rows that are drawn, on the same idle frame.
+                    if (page.listView != null) {
+                        if (!page.dialogsItemAnimator.isRunning()) {
+                            page.listView.setItemAnimator(null);
+                        }
+                        page.dialogsAdapter.updateList(page.saveScrollPositionRunnable);
                         page.listView.updateDialogsOnNextDraw = true;
                         page.listView.invalidate();
                     } else {

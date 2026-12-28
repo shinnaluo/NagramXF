@@ -16073,6 +16073,16 @@ public class ChatActivity extends BaseFragment implements
             return;
         }
 
+        // onScrolled 里每一帧都会走到这里，而绝大多数滚动帧离两端都远，原先仍会每帧分配一个 Runnable
+        // 并往主线程投一条消息，落地后两个分支都只是空跑。这里先用已捕获的位置量早退：firstVisibleItemFinal /
+        // visibleItemCountFinal / totalItemCount / checkLoadCount 都是 final，不会在投递与执行之间变化，
+        // 所以「两端都不近」就是确定的空跑。条件与投递体内一致；loading / loadingForward 这两个可变字段
+        // 仍留在投递体内判定，行为不变。
+        final boolean nearEndForLoad = totalItemCount - firstVisibleItemFinal - visibleItemCountFinal <= checkLoadCount;
+        final boolean nearStartForLoad = visibleItemCountFinal > 0 && firstVisibleItemFinal <= 10;
+        if (!nearEndForLoad && !nearStartForLoad) {
+            return;
+        }
         AndroidUtilities.runOnUIThread(() -> {
             if (totalItemCount - firstVisibleItemFinal - visibleItemCountFinal <= checkLoadCount && !loading) {
                 if (!endReached[0]) {
@@ -25243,7 +25253,7 @@ public class ChatActivity extends BaseFragment implements
             }
             if ((updateMask & MessagesController.UPDATE_MASK_AVATAR) != 0 || (updateMask & MessagesController.UPDATE_MASK_CHAT_AVATAR) != 0 || (updateMask & MessagesController.UPDATE_MASK_NAME) != 0) {
                 checkAndUpdateAvatar();
-                updateVisibleRows();
+                rebindVisibleRowsMerged();
             }
             if ((updateMask & MessagesController.UPDATE_MASK_USER_PRINT) != 0) {
                 updateSubtitle = true;
@@ -26149,7 +26159,12 @@ public class ChatActivity extends BaseFragment implements
                 MessageObject currentObject = messagesDict[0].get(messageObject.getId());
                 if (currentObject != null && currentObject.messageOwner.media.document != null) {
                     currentObject.messageOwner.media.document.size = (int) finalSize;
-                    updateVisibleRows();
+                    // The final size is printed inside this one cell, but the whole list used to be rebound for it:
+                    // every visible cell rebuilt its message object, its two text layouts, its media filters and its
+                    // captions once per finished file. A channel that loads a burst of videos and pictures therefore
+                    // rebound the screen a dozen times while the files arrived, and the stutter showed up right after.
+                    // Only the cell that prints this size has to be rebuilt.
+                    updateVisibleRows(msg -> msg != null && msg.getId() == currentObject.getId() && msg.getDialogId() == currentObject.getDialogId());
                 }
             }
         } else if (id == NotificationCenter.didCreatedNewDeleteTask) {
@@ -26916,10 +26931,32 @@ public class ChatActivity extends BaseFragment implements
         }
     }
 
+    // jank-31：头像/名字这类身份信息更新是逐用户、逐批次投递的（MessagesController.processUpdates
+    // 每个 updates 批次末尾发一次 updateInterfaces，另有几处单用户点直接发），进频道时一屏十几条
+    // posts 各自带不同发送者，短时间内会连来好几次；以前每次都整屏 updateVisibleRows()（每个可见
+    // cell forceUpdate + setMessageObject，重建 2 个 StaticLayout、媒体 filter、caption、按钮）。
+    // 这里按主线程消息批次合并：同批到达的多次请求只执行最后一次重绑，只多延迟一个消息循环。
+    private boolean mergedVisibleRowsRebindPending;
+
+    private void rebindVisibleRowsMerged() {
+        if (mergedVisibleRowsRebindPending) {
+            return;
+        }
+        mergedVisibleRowsRebindPending = true;
+        AndroidUtilities.runOnUIThread(() -> {
+            mergedVisibleRowsRebindPending = false;
+            updateVisibleRows();
+        });
+    }
+
     private void didReceivedNotification6(int id, int account, final Object... args) {
         if (id == NotificationCenter.didReceivedWebpages) {
             ArrayList<TLRPC.Message> arrayList = (ArrayList<TLRPC.Message>) args[0];
-            boolean updated = false;
+            // jank-29：网页预览是成批到达的（MessagesStorage.putWebPages 一次发一批），
+            // 以前每批都整屏 updateVisibleRows()，而那条路径会让每个可见 cell 重建自己
+            // 的 2 个 StaticLayout、媒体 filter、caption 与按钮。这里只记下真正改到的消息，
+            // 交给条件版只重绑承载它们的单元格。
+            HashSet<Long> updatedKeys = new HashSet<>();
             for (int a = 0; a < arrayList.size(); a++) {
                 TLRPC.Message message = arrayList.get(a);
                 long did = MessageObject.getDialogId(message);
@@ -26931,11 +26968,11 @@ public class ChatActivity extends BaseFragment implements
                     currentMessage.messageOwner.media = new TLRPC.TL_messageMediaWebPage();
                     currentMessage.messageOwner.media.webpage = message.media.webpage;
                     currentMessage.generateThumbs(true);
-                    updated = true;
+                    updatedKeys.add(((long) message.id) | (did == dialog_id ? 0L : (1L << 32)));
                 }
             }
-            if (updated) {
-                updateVisibleRows();
+            if (!updatedKeys.isEmpty()) {
+                updateVisibleRows(msg -> msg != null && updatedKeys.contains(((long) msg.getId()) | (msg.getDialogId() == dialog_id ? 0L : (1L << 32))));
             }
         } else if (id == NotificationCenter.didReceivedWebpagesInUpdates) {
             if (foundWebPage != null) {
@@ -27256,7 +27293,16 @@ public class ChatActivity extends BaseFragment implements
                         }
                     }
                 }
-                updateVisibleRows();
+                // jank-30：浏览数/转发数/评论数只会改到命中那几格的页脚，上面这条窄路已经把
+                // 它们逐行 notify 过（updateRowWithMessageObject → updateRowAtPosition 单行
+                // notifyItemChanged，评论数走 notifyItemChanged/notifyItemRangeChanged）。
+                // 再整屏 updateVisibleRows() 等于让每个可见 cell 把同一件事重做一遍：
+                // forceUpdate + setMessageObject（每格重建 2 个 StaticLayout、媒体 filter、
+                // caption、按钮）。只有窄路本身会被跳过的情况（无 adapter、过滤视图、冻结视图）
+                // 才需要回到整屏刷新。
+                if (chatAdapter == null || chatAdapter.isFiltered || chatAdapter.isFrozen) {
+                    updateVisibleRows();
+                }
                 updateReplyMessageHeader(true);
             }
         } else if (id == NotificationCenter.peerSettingsDidLoad) {

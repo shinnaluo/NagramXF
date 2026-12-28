@@ -414,6 +414,7 @@ public final class FeedTelemetry {
         }
 
         public void moved() {
+            if (rows.isEmpty()) return; // nothing recorded, nothing to end: skip the map this call would build
             long now = clock.now();
             for (long[] row : rows.values()) end(row, now);
             rows = new LinkedHashMap<>();

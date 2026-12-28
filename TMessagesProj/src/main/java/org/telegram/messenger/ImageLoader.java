@@ -2135,11 +2135,16 @@ public class ImageLoader {
         int memoryClass = ((ActivityManager) ApplicationLoader.applicationContext.getSystemService(Context.ACTIVITY_SERVICE)).getMemoryClass();
         int maxSize;
         if (canForce8888 = memoryClass >= 192) {
-            maxSize = 30;
+            maxSize = 48;
         } else {
-            maxSize = 15;
+            maxSize = 24;
         }
-        int cacheSize = DEBUG_MODE ? 1 : Math.min(maxSize, memoryClass / 7) * 1024 * 1024;
+        // A photo-heavy channel loads more large bitmaps within a few seconds than this ceiling used to hold
+        // (a 1280px photo is several MB on its own), so every row that came back after an eviction had to be
+        // decoded again - the list stayed busy decoding and recycling bitmaps long after the pictures had
+        // arrived. Raise it to hold roughly twice as many: the cache is a ceiling and never preallocated, and
+        // the extra MBs stay far below the per-app heap of the devices this build ships to.
+        int cacheSize = DEBUG_MODE ? 1 : Math.min(maxSize, memoryClass / 5) * 1024 * 1024;
 
         int commonCacheSize =  DEBUG_MODE ? 1 : (int) (cacheSize * 0.8f);
         int smallImagesCacheSize =   DEBUG_MODE ? 1 : (int) (cacheSize * 0.2f);

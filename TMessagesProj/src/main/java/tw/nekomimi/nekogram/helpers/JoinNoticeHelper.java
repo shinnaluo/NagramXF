@@ -33,7 +33,12 @@ public class JoinNoticeHelper {
         }
         if (action instanceof TLRPC.TL_messageActionChatJoinedByLink || action instanceof TLRPC.TL_messageActionChatJoinedByRequest) {
             // the service message carries the joining user in from_id, keep the notice about the own account
-            return MessageObject.getPeerId(message.from_id) != UserConfig.getInstance(account).getClientUserId();
+            return !message.out && MessageObject.getPeerId(message.from_id) != UserConfig.getInstance(account).getClientUserId();
+        }
+        if (action instanceof TLRPC.TL_messageActionChatJoinedViaCommunity) {
+            // "un2 joined the channel via un1 community": same shape as a plain join notice (the joiner is in
+            // from_id), and until now it slipped through the filter, so channels kept showing strangers joining
+            return !message.out && MessageObject.getPeerId(message.from_id) != UserConfig.getInstance(account).getClientUserId();
         }
         if (action instanceof TLRPC.TL_messageActionChatAddUser) {
             final TLRPC.TL_messageActionChatAddUser addUser = (TLRPC.TL_messageActionChatAddUser) action;

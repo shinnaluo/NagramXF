@@ -1546,6 +1546,18 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
     private long avatarOnlineUserId;
     private boolean avatarOnlineLastOnline;
     private static Paint avatarOnlineClearPaint;
+    // drawTime runs every frame for every cell that shows the forwards counter, and it used to
+    // allocate a fresh PorterDuffColorFilter there each time; a scene full of channel posts
+    // therefore produced dozens of short-lived filters per frame and fed the GC while scrolling
+    private static PorterDuffColorFilter forwardsColorFilter;
+    private static int forwardsColorFilterColor = Integer.MIN_VALUE;
+    public static PorterDuffColorFilter getForwardsColorFilter(int color) {
+        if (forwardsColorFilter == null || forwardsColorFilterColor != color) {
+            forwardsColorFilterColor = color;
+            forwardsColorFilter = new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN);
+        }
+        return forwardsColorFilter;
+    }
     private boolean isThreadPost;
     boolean drawBackground = true;
     int substractBackgroundHeight;
@@ -5781,8 +5793,13 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                 object.isAnyKindOfSticker()
             );
         } else if (currentMessageObject != null && photoNotSet) {
-            File cacheFile = FileLoader.getInstance(currentAccount).getPathToMessage(currentMessageObject.messageOwner);
-            return cacheFile.exists();
+            // getPathToMessage(messageOwner) resolves through FilePathDatabase.getPath(..., useQueue = true), which
+            // posts the query to the file-db thread and then blocks the caller on a CountDownLatch until it answers
+            // (FilePathDatabase.java:248-272). setMessageObject calls this for every bind, so scrolling a channel
+            // that has just loaded a lot of pictures paid one cross-thread handoff per not-yet-set photo per bind.
+            // The message already carries the same answer: mediaExists is filled once when it is built and refreshed
+            // when the file arrives (didReceivedNotification below sets it to true), so read that instead.
+            return currentMessageObject.mediaExists;
         }
         return false;
     }
@@ -8329,8 +8346,8 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
 
                             int w = (int) (width / AndroidUtilities.density);
                             int h = (int) (height / AndroidUtilities.density);
-                            currentPhotoFilter = String.format(Locale.US, "%d_%d", w, h);
-                            currentPhotoFilterThumb = String.format(Locale.US, "%d_%d_b", w, h);
+                            currentPhotoFilter = w + "_" + h;
+                            currentPhotoFilterThumb = w + "_" + h + "_b";
 
                             if (emoji_id != 0) {
                                 photoImage.setImageBitmap(new AnimatedEmojiDrawable(AnimatedEmojiDrawable.CACHE_TYPE_MESSAGES_LARGE, currentAccount, emoji_id));
@@ -8387,7 +8404,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 if (SharedConfig.loopStickers() || (isWebpSticker && !messageObject.isVideoSticker())) {
                                     photoImage.setAutoRepeat(1);
                                 } else {
-                                    currentPhotoFilter = String.format(Locale.US, "%d_%d_nr_messageId=%d", w, h, messageObject.stableId);
+                                    currentPhotoFilter = w + "_" + h + "_nr_messageId=" + messageObject.stableId;
                                     photoImage.setAutoRepeat(delegate != null && delegate.shouldRepeatSticker(messageObject) ? 2 : 3);
                                 }
                                 photoImage.setImage(ImageLocation.getForDocument(documentAttach), currentPhotoFilter, ImageLocation.getForDocument(currentPhotoObject, documentAttach), "b1", documentAttach.size, "webp", messageObject, 1);
@@ -8448,7 +8465,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                                 } else {
                                     photoNotSet = true;
                                     if (currentPhotoObjectThumb != null || currentPhotoObjectThumbStripped != null) {
-                                        photoImage.setImage(null, null, ImageLocation.getForObject(currentPhotoObjectThumb, photoParentObject), String.format(Locale.US, "%d_%d_b", w, h), currentPhotoObjectThumbStripped, 0, null, messageObject, 0);
+                                        photoImage.setImage(null, null, ImageLocation.getForObject(currentPhotoObjectThumb, photoParentObject), w + "_" + h + "_b", currentPhotoObjectThumbStripped, 0, null, messageObject, 0);
                                     } else {
                                         photoImage.setImageBitmap((Drawable) null);
                                     }
@@ -9240,17 +9257,17 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         }
                     } else if (messageObject.isAnimatedEmoji()) {
                         if (!LiteMode.isEnabled(LiteMode.FLAG_ANIMATED_EMOJI_CHAT)) {
-                            filter = String.format(Locale.US, "%d_%d_nr_messageId=%d" + messageObject.emojiAnimatedStickerColor, w, h, messageObject.stableId);
+                            filter = w + "_" + h + "_nr_messageId=" + messageObject.stableId + messageObject.emojiAnimatedStickerColor;
                             thumb = DocumentObject.getCircleThumb(.4f, Theme.key_chat_serviceBackground, resourcesProvider, 0.65f);
                             photoImage.setAutoRepeat(3);
                             messageObject.loadAnimatedEmojiDocument();
                         } else if (messageObject.emojiAnimatedSticker == null && messageObject.emojiAnimatedStickerId != null) {
-                            filter = String.format(Locale.US, "%d_%d_nr_messageId=%d" + messageObject.emojiAnimatedStickerColor, w, h, messageObject.stableId);
+                            filter = w + "_" + h + "_nr_messageId=" + messageObject.stableId + messageObject.emojiAnimatedStickerColor;
                             thumb = DocumentObject.getCircleThumb(.4f, Theme.key_chat_serviceBackground, resourcesProvider, 0.65f);
                             photoImage.setAutoRepeat(1);
                             messageObject.loadAnimatedEmojiDocument();
                         } else {
-                            filter = String.format(Locale.US, "%d_%d_nr_messageId=%d" + messageObject.emojiAnimatedStickerColor, w, h, messageObject.stableId);
+                            filter = w + "_" + h + "_nr_messageId=" + messageObject.stableId + messageObject.emojiAnimatedStickerColor;
                             if (MessageObject.isAnimatedEmoji(messageObject.emojiAnimatedSticker)) {
                                 photoImage.setAutoRepeat(1);
                             } else {
@@ -9262,10 +9279,10 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                             }
                         }
                     } else if (SharedConfig.loopStickers() || (isWebpSticker && !messageObject.isVideoSticker())) {
-                        filter = String.format(Locale.US, "%d_%d", w, h);
+                        filter = w + "_" + h;
                         photoImage.setAutoRepeat(1);
                     } else {
-                        filter = String.format(Locale.US, "%d_%d_nr_messageId=%d", w, h, messageObject.stableId);
+                        filter = w + "_" + h + "_nr_messageId=" + messageObject.stableId;
                         photoImage.setAutoRepeat(shouldRepeatSticker ? 2 : 3);
                     }
                     documentAttachType = DOCUMENT_ATTACH_TYPE_STICKER;
@@ -9824,7 +9841,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                         }
                     }
                     if (messageChanged || messageIdChanged || dataChanged) {
-                        currentPhotoFilter = currentPhotoFilterThumb = String.format(Locale.US, "%d_%d", (int) (w / AndroidUtilities.density), (int) (h / AndroidUtilities.density));
+                        currentPhotoFilter = currentPhotoFilterThumb = (int) (w / AndroidUtilities.density) + "_" + (int) (h / AndroidUtilities.density);
                         if (
                             messageObject.photoThumbs != null && messageObject.photoThumbs.size() > 1 ||
                             messageObject.type == MessageObject.TYPE_VIDEO ||
@@ -9846,7 +9863,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
                             }
                         }
                     } else {
-                        String filterNew = String.format(Locale.US, "%d_%d", (int) (w / AndroidUtilities.density), (int) (h / AndroidUtilities.density));
+                        String filterNew = (int) (w / AndroidUtilities.density) + "_" + (int) (h / AndroidUtilities.density);
                         if (!messageObject.needDrawBluredPreview() && !filterNew.equals(currentPhotoFilter)) {
                             ImageLocation location = ImageLocation.getForObject(currentPhotoObject, photoParentObject);
                             if (location != null) {
@@ -23655,7 +23672,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
             float fw = 0;
             if (forwardsDrawable != null) {
                 int color = Theme.chat_timePaint.getColor();
-                forwardsDrawable.setColorFilter(new PorterDuffColorFilter(color, PorterDuff.Mode.SRC_IN));
+                forwardsDrawable.setColorFilter(getForwardsColorFilter(color));
                 fw = setDrawableBounds(forwardsDrawable, forwardsX, timeY + dp(0.5f), Theme.chat_timePaint.getTextSize());
                 if (useScale) {
                     canvas.save();

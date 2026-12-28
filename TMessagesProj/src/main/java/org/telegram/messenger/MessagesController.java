@@ -9247,8 +9247,22 @@ public class MessagesController extends BaseController implements NotificationCe
                                     minExpireTime = Math.min(minExpireTime, mediaPoll.poll.close_date - currentServerTime);
                                 }
                             }
+                            // 这一块跟着在线定时器每秒跑一次。带 close_date 的投票（expired 为真）原本会一直留在
+                            // 队列里，不管在不在屏幕上，每 30 秒都要一次 getPollResults，直到关闭日——频道里常见
+                            // 投好几天的投票，人早已离开这个会话却还在为此被唤醒。所以「不在屏幕上、又离关闭时间
+                            // 还远」就跳过这次请求：条目保留、pollLastCheckTime 不动，投票重新上屏时会立刻按
+                            // timeout 判定刷新；关闭前最后 60 秒仍照旧轮询，关闭那一刻的最终结果不会漏。
+                            final boolean pollWorthFetching = messageObject.pollVisibleOnScreen
+                                    || (expired && mediaPoll.poll.close_date > currentServerTime && mediaPoll.poll.close_date - currentServerTime <= 60);
                             if (Math.abs(time - messageObject.pollLastCheckTime) < timeout) {
                                 if (!messageObject.pollVisibleOnScreen && !expired) {
+                                    array.remove(messageObject.getId());
+                                    N2--;
+                                    b--;
+                                }
+                            } else if (!pollWorthFetching) {
+                                // 与上面同一条摘除规则：不会再变的投票（无 close_date 或已 closed）从队列里去掉
+                                if (!expired) {
                                     array.remove(messageObject.getId());
                                     N2--;
                                     b--;

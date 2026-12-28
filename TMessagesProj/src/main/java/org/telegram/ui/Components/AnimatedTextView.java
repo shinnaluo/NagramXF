@@ -434,6 +434,11 @@ public class AnimatedTextView extends View {
         }
 
         public void setRightPadding(float rightPadding) {
+            if (this.rightPadding == rightPadding) {
+                // the dialogs header sets this from its draw pass on every frame while the stories ring is
+                // collapsing, and an unconditional invalidateSelf made that repaint the title on every one of them
+                return;
+            }
             this.rightPadding = rightPadding;
             invalidateSelf();
         }

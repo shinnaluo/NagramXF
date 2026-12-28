@@ -1076,10 +1076,13 @@ public class FileLoader extends BaseController {
                 if (fileMeta != null) {
                     getFileLoader().getFileDatabase().saveFileDialogId(finalFile, fileMeta);
                 }
-                if (cacheType == 0 && document != null && parentObject instanceof MessageObject) {
-                    // the completion may arrive on another MessageObject instance than the one the user
-                    // pressed download on, so the per instance flag cannot be the gate here; the download
-                    // controller matches by document id and ignores files it never queued.
+                if (!operation.isPreloadVideoOperation() && document != null && parentObject instanceof MessageObject) {
+                    // Keying this on cacheType == 0 lost two cases: an explicit download that joined a running
+                    // video preload finishes on the preload's delegate (cacheType 10, but it was converted in
+                    // place above), and protected media is requested with cacheType 1/2 (document.key). Both
+                    // were queued by the user in the downloads screen and then never marked complete there.
+                    // onDownloadComplete matches by document id and ignores documents it never queued, and a
+                    // real preload keeps isPreloadVideoOperation() true, so nothing else is affected.
                     getDownloadController().onDownloadComplete((MessageObject) parentObject);
                 }
 

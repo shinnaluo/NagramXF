@@ -80,7 +80,8 @@ public class NekoConfig {
     public static ConfigItem useIPv6 = addConfig("IPv6", configTypeBool, false);
     public static ConfigItem hidePhone = addConfig("HidePhone", configTypeBool, true);
     public static ConfigItem ignoreBlocked = addConfig("IgnoreBlocked", configTypeBool, false);
-    public static ConfigItem hideJoinServiceMessages = addConfig("HideJoinServiceMessages", configTypeBool, false);
+    // on by default: the join notices ("X joined via link / via community") are just noise in big channels
+    public static ConfigItem hideJoinServiceMessages = addConfig("HideJoinServiceMessages", configTypeBool, true);
     public static ConfigItem disableAllAnimations = addConfig("DisableAllAnimations", configTypeBool, false);
     public static ConfigItem regexFiltersMatchSender = addConfig("RegexFiltersMatchSender", configTypeBool, false);
     // folder tags in the chat list for every account, computed on device (the official feature needs Telegram Premium)

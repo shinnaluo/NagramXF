@@ -1472,6 +1472,7 @@ public class DownloadController extends BaseController implements NotificationCe
                 return;
             }
             boolean contains = false;
+            boolean foundInRecent = false;
 
             for (int i = 0; i < recentDownloadingFiles.size(); i++) {
                 MessageObject messageObject = recentDownloadingFiles.get(i);
@@ -1481,7 +1482,40 @@ public class DownloadController extends BaseController implements NotificationCe
                 TLRPC.Document document1 = messageObject.getDocument();
                 if (document1 != null && document1.id == parentDocument.id) {
                     contains = true;
+                    foundInRecent = true;
                     break;
+                }
+            }
+
+            if (foundInRecent) {
+                // The document is still sitting in the "recent" list from an earlier download. If its file is gone
+                // from the device (cache cleared, file deleted), the request below neither adds a "downloading"
+                // row nor refreshes the old completed one, so the new download simply never shows up in the
+                // downloads screen. Drop the stale record and let it re-enter the downloading section.
+                // synchronous path-db read: the file may have been renamed to its readable name on completion,
+                // and the async variant would answer "not found" for exactly those files
+                File existing = getFileLoader().getPathToMessage(parentObject.messageOwner, false, false);
+                if (existing != null && !existing.exists()) {
+                    for (int i = 0; i < recentDownloadingFiles.size(); i++) {
+                        MessageObject recent = recentDownloadingFiles.get(i);
+                        if (recent == null || recent.getDocument() == null || recent.getDocument().id != parentDocument.id) {
+                            continue;
+                        }
+                        recentDownloadingFiles.remove(i);
+                        break;
+                    }
+                    contains = false;
+                    getMessagesStorage().getStorageQueue().postRunnable(() -> {
+                        try {
+                            SQLitePreparedStatement state = getMessagesStorage().getDatabase().executeFast("DELETE FROM downloading_documents WHERE hash = ? AND id = ?");
+                            state.bindInteger(1, parentDocument.dc_id);
+                            state.bindLong(2, parentDocument.id);
+                            state.step();
+                            state.dispose();
+                        } catch (Exception e) {
+                            FileLog.e(e);
+                        }
+                    });
                 }
             }
 
