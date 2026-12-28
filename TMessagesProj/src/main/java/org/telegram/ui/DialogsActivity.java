@@ -957,6 +957,23 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             return (int) h;
         }
 
+        /** The bottom of the band the header is drawn into; only grows, so a shrunk header never leaves a strip. */
+        private int headerBandInvalidateBottom;
+
+        private int getHeaderBandInvalidateBottom() {
+            int bottom = getActionBarTop() + getActionBarFullHeight() + dp(24);
+            if (filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && !foldersAtBottom) {
+                // the folders sit right under the action bar and move with it, they are not part of the full height
+                bottom = Math.max(bottom, filterTabsView.getBottom() + dp(24));
+            }
+            bottom = Math.max(bottom, headerBandInvalidateBottom);
+            if (fragmentView != null) {
+                bottom = Math.min(bottom, fragmentView.getHeight());
+            }
+            headerBandInvalidateBottom = bottom;
+            return bottom;
+        }
+
         public int getActionBarTop() {
             float scrollY = scrollYOffset;
             float rightSlidingProgress = 0f;
@@ -1055,7 +1072,14 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
         @Override
         protected void dispatchDraw(Canvas canvas) {
             final long glassNow = android.os.SystemClock.uptimeMillis();
-            if (glassNow - lastGlassStaticRefreshTime >= GLASS_STATIC_REFRESH_INTERVAL_MS) {
+            // once the cheap static schedule is added to what the scroll hooks already do, the header band is
+            // recorded and blurred twice over while the list moves: the schedule's change bypasses the engine's
+            // scroll throttle (its "other" flag fails the gate) and only adds out-of-band captures on top of the
+            // per-frame scroll ones. Keep the schedule for the stands-still case it was made for, and let the
+            // scroll hooks own the moving one.
+            final boolean glassListScrolling = viewPages != null && viewPages[0].listView != null
+                && viewPages[0].listView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE;
+            if (!glassListScrolling && glassNow - lastGlassStaticRefreshTime >= GLASS_STATIC_REFRESH_INTERVAL_MS) {
                 lastGlassStaticRefreshTime = glassNow;
                 glassEngine.invalidate();
             }
@@ -4851,7 +4875,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                     checkListLoad(viewPage);
                     invalidateScrollY = true;
                     if (fragmentView != null) {
-                        fragmentView.invalidate();
+                        // A scroll frame moves the rows under a header that stays in place: what has to be drawn again
+                        // is the band the header, its glass and its shadow sit in, while the rows redraw themselves
+                        // as they are offset (and any row that is recycled invalidates its own bounds). Invalidating
+                        // the whole fragment instead rebuilt every visible row on every frame of the scroll.
+                        fragmentView.invalidate(0, 0, fragmentView.getWidth(), getHeaderBandInvalidateBottom());
                     }
                     if (initialDialogsType != DIALOGS_TYPE_WIDGET && wasManualScroll && recyclerView.getChildCount() > 0) {
                         if (firstVisiblePosition != RecyclerView.NO_POSITION) {
@@ -4901,9 +4929,11 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
                         boolean applyScrollY = true;
                         applyScrollY = false;
                         invalidateScrollY = true;
-                        if (fragmentView != null) {
-                            fragmentView.invalidate();
-                        }
+                        // no full-screen invalidate here: it looked like it sat inside the dead applyScrollY branch,
+                        // but it runs before that check - a second whole-fragment repaint on every scroll frame, on
+                        // top of the header-band one above. The header keeps following the scroll through
+                        // invalidateScrollY (dispatchDraw moves it), its own views invalidate when they move, and
+                        // the rows repaint themselves as they are offset.
                         if (applyScrollY) {
                             int maxScrollYOffset = getMaxScrollYOffset();
                             if (!(filterTabsView != null && filterTabsView.getVisibility() == View.VISIBLE && !foldersAtBottom && animatorFilterTabsVisible.getValue())) {
@@ -7502,7 +7532,18 @@ public class DialogsActivity extends BaseFragment implements NotificationCenter.
             // for a list nobody is looking at - on every single return from a chat.
             for (int a = 0; a < viewPages.length; a++) {
                 if (a == 0 || viewPages[a].getVisibility() == View.VISIBLE) {
-                    viewPages[a].dialogsAdapter.notifyDataSetChanged();
+                    final ViewPage page = viewPages[a];
+                    // The dialogs are usually the same ones in the same slots after a chat, and a full notify then
+                    // rebinds every attached row - including the ones the blur overscan keeps alive above the list,
+                    // which are never drawn. Rebuild the item list instead and let the list refresh only the rows it
+                    // draws (updateDialogsOnNextDraw already does that, on the same idle frame), falling back to the
+                    // notify whenever the rows really changed.
+                    if (page.listView != null && page.dialogsAdapter.updateItemListInPlace()) {
+                        page.listView.updateDialogsOnNextDraw = true;
+                        page.listView.invalidate();
+                    } else {
+                        page.dialogsAdapter.notifyDataSetChanged();
+                    }
                 }
             }
         }

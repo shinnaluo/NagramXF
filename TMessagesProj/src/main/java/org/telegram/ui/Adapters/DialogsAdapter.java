@@ -656,6 +656,27 @@ public class DialogsAdapter extends RecyclerListView.SelectionAdapter implements
         super.notifyDataSetChanged();
     }
 
+    /**
+     * Rebuilds the item list without telling the list to drop its views, and reports whether the rows are still
+     * the same dialogs in the same slots (the same test updateList uses). A caller that only wants fresh content -
+     * onResume, on every return from a chat - can then refresh the rows that are actually drawn and leave the ones
+     * kept for the blur overscan alone: a full notify rebinds those too, two StaticLayouts and an avatar reload
+     * each, for rows that are never drawn (BlurredRecyclerView.drawChild skips them below blurTopPadding).
+     */
+    public boolean updateItemListInPlace() {
+        if (isCalculatingDiff) {
+            // a diff is already being calculated and its result is about to be dispatched, so leave that alone
+            itemInternals = new ArrayList<>();
+            isCalculatingDiff = false;
+            updateItemList();
+            return false;
+        }
+        oldItems = new ArrayList<>();
+        oldItems.addAll(itemInternals);
+        updateItemList();
+        return isSameLayout(oldItems, itemInternals);
+    }
+
 
     @Override
     public void onViewAttachedToWindow(RecyclerView.ViewHolder holder) {

@@ -204,12 +204,23 @@ public class GlassEngine {
         recyclerListView.addOnChildAttachStateChangeListener(new RecyclerView.OnChildAttachStateChangeListener() {
             @Override
             public void onChildViewAttachedToWindow(@NonNull View view) {
-                otherGenerationId++;
+                // while the list moves, recycling keeps attaching and detaching rows every frame - that is the same
+                // content shift as the scroll itself, so it has to go through the scroll throttle instead of
+                // counting as an out-of-band change, which used to bypass the throttle and rebuild every frame
+                if (recyclerListView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+                    scrollGenerationId++;
+                } else {
+                    otherGenerationId++;
+                }
             }
 
             @Override
             public void onChildViewDetachedFromWindow(@NonNull View view) {
-                otherGenerationId++;
+                if (recyclerListView.getScrollState() != RecyclerView.SCROLL_STATE_IDLE) {
+                    scrollGenerationId++;
+                } else {
+                    otherGenerationId++;
+                }
             }
         });
         recyclerListView.addOnScrollListener(new RecyclerView.OnScrollListener() {
@@ -386,10 +397,17 @@ public class GlassEngine {
         onDrawUpdateFlags |= flags;
     }
 
+    /** A positions pass that the scroll throttle of the last frame skipped; recorded positions are kept. */
+    private boolean positionsRebuildPending;
+
     private void onPostDraw() {
         Trace.beginSection("G.CheckPositions");
         hasInvalidatedDrawables = false;
-        final boolean hasInvalidatedPositionsOrVisibility = checkDrawablePositionsIfNeeded();
+        // a pass skipped last frame is still owed: the positions were recorded then, so the compare below
+        // cannot find them again and the capture would otherwise stay at the old place after the movement ends
+        final boolean positionsOwed = positionsRebuildPending;
+        positionsRebuildPending = false;
+        final boolean hasInvalidatedPositionsOrVisibility = checkDrawablePositionsIfNeeded() || positionsOwed;
         Trace.endSection();
 
         int flags = onDrawUpdateFlags;
@@ -435,12 +453,26 @@ public class GlassEngine {
 
         // only a scroll is pending: throttle the rebuild instead of paying it once per frame, the pending
         // scroll generations stay unconsumed so the frame that passes the gate rebuilds exactly once
+        //
+        // a glass that rides on a header collapsing under the list - the folder tabs of the chat list - moves
+        // on every frame of that collapse, and its position change used to fail the gate below: the whole band
+        // was re-captured, re-blurred and its noise suppressor nodes set up again at the display's rate, on the
+        // most expensive path there is, during the very first frames of a scroll. The positions are already
+        // recorded by checkDrawablePositionsIfNeeded at this point, so letting the same throttle cover them
+        // only delays the capture by a frame at most, while a moved glass keeps its own scroll compensation.
         final long now = android.os.SystemClock.uptimeMillis();
+        final boolean positionsFollowScroll = hasInvalidatedPositionsOrVisibility && scrollInvalidated;
+        final int gateBlockingMask = positionsFollowScroll
+            ? (FLAG_INVALIDATED_OTHER | FLAG_INVALIDATED_THEMED | FLAG_INVALIDATED_LITE_MODE)
+            : (FLAG_INVALIDATED_POSITIONS | FLAG_INVALIDATED_OTHER | FLAG_INVALIDATED_THEMED | FLAG_INVALIDATED_LITE_MODE);
         if (scrollInvalidated
                 && now - lastScrollRebuildTime < GLASS_SCROLL_FRAME_INTERVAL_MS
-                && !hasInvalidatedPositionsOrVisibility
+                && (!hasInvalidatedPositionsOrVisibility || positionsFollowScroll)
                 && !hasInvalidatedDrawables
-                && (flags & (FLAG_INVALIDATED_POSITIONS | FLAG_INVALIDATED_OTHER | FLAG_INVALIDATED_THEMED | FLAG_INVALIDATED_LITE_MODE)) == 0) {
+                && (flags & gateBlockingMask) == 0) {
+            if (positionsFollowScroll) {
+                positionsRebuildPending = true;
+            }
             return;
         }
         lastScrollEdgesGenerationId = scrollEdgesGenerationId;
