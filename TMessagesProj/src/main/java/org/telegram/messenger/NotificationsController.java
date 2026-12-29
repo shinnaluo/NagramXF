@@ -106,6 +106,7 @@ import com.radolyn.ayugram.utils.AyuMessageUtils;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.NekoXConfig;
 import tw.nekomimi.nekogram.filters.AyuFilter;
+import tw.nekomimi.nekogram.helpers.JoinNoticeHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import xyz.nextalone.nagram.NaConfig;
 
@@ -1452,6 +1453,10 @@ public class NotificationsController extends BaseController implements Notificat
                     if (BuildVars.LOGS_ENABLED) {
                         FileLog.d("skipped message because 1");
                     }
+                    continue;
+                }
+                if (messageObject.messageOwner != null && JoinNoticeHelper.shouldHide(messageObject.messageOwner, currentAccount)) {
+                    // "x joined" notices are hidden by the join-notice filter, so do not ring for them
                     continue;
                 }
                 if (MessageHelper.getInstance(currentAccount).isBlockedOrFiltered(messageObject)) {

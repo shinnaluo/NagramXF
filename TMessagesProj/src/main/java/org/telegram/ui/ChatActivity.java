@@ -921,6 +921,10 @@ public class ChatActivity extends BaseFragment implements
     private final SparseArray<MessageObject> pendingSendMessagesDict = new SparseArray<>();
     private final ArrayList<MessageObject> pendingSendMessages = new ArrayList<>();
     private int threadUnreadMessagesCount;
+    // newest "x joined" notice dropped by JoinNoticeHelper for this dialog; they never reach the list,
+    // so the read boundary has to be extended manually or the channel keeps its unread badge
+    private int hiddenJoinNoticeMaxId;
+    private long hiddenJoinNoticeDialogId;
     private boolean convertingToast, convertingToastShown;
     private int convertingToastMessageId;
 
@@ -19127,6 +19131,12 @@ public class ChatActivity extends BaseFragment implements
         invalidateChatListViewTopPadding();
         if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline) {
             int scheduledRead = 0;
+            if (!isThreadChat() && forwardEndReached[0] && hiddenJoinNoticeDialogId == dialog_id && hiddenJoinNoticeMaxId > maxPositiveUnreadId) {
+                // the dropped join notices have no visible part, so the walk above can never reach them;
+                // with the list already at the bottom there is nothing left to show, so let the read
+                // request cover the newest dropped notice and clear the unread badge in one pass
+                maxPositiveUnreadId = hiddenJoinNoticeMaxId;
+            }
             if ((maxPositiveUnreadId != Integer.MIN_VALUE || maxNegativeUnreadId != Integer.MAX_VALUE)) {
                 int counterDecrement = 0;
                 for (int a = 0; a < messages.size(); a++) {
@@ -23744,6 +23754,7 @@ public class ChatActivity extends BaseFragment implements
         }
         ArrayList<MessageObject> messArr = (ArrayList<MessageObject>) args[2];
         if (messArr != null && !messArr.isEmpty() && JoinNoticeHelper.isEnabled()) {
+            trackHiddenJoinNotices(messArr);
             messArr.removeIf(JoinNoticeHelper::shouldHide);
         }
         layOutWidgetsForSideMenu(messArr);
@@ -28901,12 +28912,36 @@ public class ChatActivity extends BaseFragment implements
     private Runnable updateStreamingTopic;
 
     private ArrayList<MessageObject> notPushedSponsoredMessages;
+
+    /**
+     * Remembers the newest service notice that {@link JoinNoticeHelper} is about to drop. Such notices
+     * are removed before they enter {@link #messages}, so they never own a visible part and the usual
+     * "visible unread" walk cannot reach them.
+     */
+    private void trackHiddenJoinNotices(ArrayList<MessageObject> arr) {
+        for (int a = 0, n = arr.size(); a < n; a++) {
+            MessageObject messageObject = arr.get(a);
+            if (messageObject == null || messageObject.getId() <= 0 || !JoinNoticeHelper.shouldHide(messageObject)) {
+                continue;
+            }
+            final long messageDialogId = messageObject.getDialogId();
+            if (messageDialogId != hiddenJoinNoticeDialogId) {
+                hiddenJoinNoticeDialogId = messageDialogId;
+                hiddenJoinNoticeMaxId = 0;
+            }
+            if (messageObject.getId() > hiddenJoinNoticeMaxId) {
+                hiddenJoinNoticeMaxId = messageObject.getId();
+            }
+        }
+    }
+
     private void processNewMessages(ArrayList<MessageObject> arr) {
         processNewMessages(arr, true);
     }
     private void processNewMessages(ArrayList<MessageObject> arr, final boolean animatedFromBottom) {
         FileLog.d("processNewMessages " + arr.size() + " messages");
         if (!arr.isEmpty() && JoinNoticeHelper.isEnabled()) {
+            trackHiddenJoinNotices(arr);
             arr.removeIf(JoinNoticeHelper::shouldHide);
             if (arr.isEmpty()) {
                 return;
