@@ -1675,11 +1675,22 @@ public class MediaController implements AudioManager.OnAudioFocusChangeListener,
                 }
             }
             final String fileName = currentPlayingMessageObject.getFileName();
+            // nxf: 后台或熄屏播放时没有界面在消费播放进度，而 17ms 一拍等于每秒 59 次主线程唤醒
+            // 外加 59 次 NotificationCenter 派发；位置保存本身按 1s 粒度做，后台降到同一粒度即可，
+            // 前台仍然是原来的 17ms，进度条平滑度不变。
+            final long[] lastBackgroundProgressPost = new long[1];
             progressTimer = new Timer();
             progressTimer.schedule(new TimerTask() {
                 @Override
                 public void run() {
                     synchronized (sync) {
+                        if (ApplicationLoader.mainInterfacePaused || !ApplicationLoader.isScreenOn) {
+                            final long now = SystemClock.elapsedRealtime();
+                            if (now - lastBackgroundProgressPost[0] < 1000) {
+                                return;
+                            }
+                            lastBackgroundProgressPost[0] = now;
+                        }
                         AndroidUtilities.runOnUIThread(() -> {
                             if ((audioPlayer != null || videoPlayer != null) && !isPaused) {
                                 try {
