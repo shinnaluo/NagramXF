@@ -21,3 +21,19 @@
 
 - [ ] `Components/DialogCellTags.java:106-188` `update()` 里 `filter.includesDialog(account, dialogId)` 对所有账号生效的每 bind 扫描：可考虑按 `(account, dialogId)` 缓存结果，失效时机为 `dialogFilters` 变更 / 登录切换；需先量真实耗时占比，避免引入另一份缓存一致性问题。
 - [ ] `Stories/DialogStoriesCell.java:963-967` 折叠态 `saveLayer` 收窄：需真机 `adb shell dumpsys gfxinfo` / Profile GPU rendering 的 layer 计数作为证据。
+
+## 第 53 轮（2026-12-29）：下载落盘命名与下载完成回调
+
+取回文件：官方 `TelegramMessenger/Telegram-Android` `master` 的 `TMessagesProj/src/main/java/org/telegram/messenger/FileLoader.java`（1974 行）、Nekogram `main` 同名文件（1985 行）；我方 2171 行。三点差异用 difflib 全量比对（19 个 hunk、约 233 行改动）。
+
+| 对照项 | 对方做法与证据（仓库:文件:行） | 本项目现状 | 差距 | 是否落地 |
+|---|---|---|---|---|
+| FileLoader 落盘出口是否做可读改名 | 官方 `FileLoader.java` 与 Nekogram `FileLoader.java` 全文均**没有** `getStorageSaveName` / `sanitizeSaveName` / `renameLegacyInternalName` / `isCacheLikeName` 的任何调用点；官方 `:955` 起落盘只做 `storeFileName = getDocumentFileName(document)`，公共目录判定是 `type == MEDIA_DIR_IMAGE \|\| type == MEDIA_DIR_VIDEO` 与 `canSaveToPublicStorage(parentObject)`，没有任何「只有显式下载才改名」的门控 | 我方 `FileLoader.java:935-939` `explicitDownload = cacheType == 0 && putInDownloadsStore` 门控、`:951` 与 `:1073` 两处 `renameLegacyInternalName`（第 49 轮已把撞名改成 100 次探测）、`:970` `getStorageSaveName`、`:996` `sanitizeSaveName(getDocumentFileName)`、`:1028` 与 `:1425` 两处探测循环 | **我方独有**：同类客户端根本不在 FileLoader 层做可读命名，全部落盘都停在 `dcId_documentId` 内部名。这块没有可抄的做法 | 无需落地。执行结论：下载改名方向不再消耗对标轮资源，改按用户实际反馈逐个落盘出口自查（第 49 轮已做完整出口审计） |
+| 下载完成回调 `onDownloadComplete` 的门控条件 | 官方 `FileLoader.java:1013-1017` —— `if (parentObject instanceof MessageObject) { ... if (document != null && messageObject.putInDownloadsStore) getDownloadController().onDownloadComplete(...) }`，即「只有用户放进下载列表的消息才标记完成」 | 我方 `:1079-1086` —— `if (!operation.isPreloadVideoOperation() && document != null && parentObject instanceof MessageObject)`，注释记录了为什么不按 `cacheType == 0` 判（显式下载 join 到运行中的视频预加载时 cacheType 是 10、受保护媒体是 1/2，都会被漏标） | 口径不同但都安全：`onDownloadComplete` 内部按 document id 匹配、未排队过的直接忽略，多送一次只是多一次查表 | **不落地**。官方写法更简洁但收益为零（省一次查表），改它等于重碰第 49 轮同一段热路径，回归风险大于收益；我方注释已把取舍理由写清，保留现状 |
+| 我方 FileLoader 与上游的差异总量 | 官方 1974 行 / Nekogram 1985 行 / 我方 2171 行，19 个 hunk、约 233 行 | 差异集中在三类：可读改名（约 110 行，`renameLegacyInternalName` 整个方法 + 显式下载门控 + 两处探测循环）、AyuGram `AyuFileLocation` hook（约 10 行）、`getClosestVideoSizeWithSize` 的 `side > 160 → 1080` 本地 hack | 可读改名是我们主动分叉，合上游时这段必然冲突 | 结论：后续跟进上游 FileLoader 改动时，改名那 110 行要当作「本地保留块」单独处理，不能整文件覆盖上游版本 |
+
+## 第 53 轮结论（可执行）
+
+1. 可读命名能力是我方相对官方与 Nekogram 的**独有强项**，不是差距；下载改名方向后续只按用户反馈自查，不再排对标轮。
+2. `onDownloadComplete` 门控差异属等价取舍，不落地；但记下：将来若有人把它改成官方写法，必须同时确认「显式下载 join 预加载、受保护媒体」两条路径仍会标记完成（这正是我方注释记录的坑）。
+3. 我方 `FileLoader.java` 与上游只差 233 行，其中约 110 行是改名块，跟进上游时按块合并而不是整文件覆盖。
