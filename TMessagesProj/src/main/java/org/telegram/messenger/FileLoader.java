@@ -947,11 +947,22 @@ public class FileLoader extends BaseController {
                         customPath = true;
                         storeFileName = file.getName();
                         storeDir = file.getParentFile();
-                        if (!isStory && document != null && parentObject instanceof MessageObject) {
-                            final File renamed = renameLegacyInternalName(file, (MessageObject) parentObject, document, type);
-                            if (renamed != null) {
-                                storeFileName = renamed.getName();
-                                storeDir = renamed.getParentFile();
+                        if (!isStory && parentObject instanceof MessageObject) {
+                            final MessageObject storedMessage = (MessageObject) parentObject;
+                            if (document != null) {
+                                final File renamed = renameLegacyInternalName(file, storedMessage, document, type);
+                                if (renamed != null) {
+                                    storeFileName = renamed.getName();
+                                    storeDir = renamed.getParentFile();
+                                }
+                            } else if (explicitDownload) {
+                                // nxf: photos have no document and used to be skipped by the rename above, so a
+                                // picture downloaded before the readable naming stayed "<volume>_<local>.jpg"
+                                final File renamed = renameLegacyPhotoInternalName(file, storedMessage, documentId, dcId, type);
+                                if (renamed != null) {
+                                    storeFileName = renamed.getName();
+                                    storeDir = renamed.getParentFile();
+                                }
                             }
                         }
                     }
@@ -1446,6 +1457,73 @@ public class FileLoader extends BaseController {
         }
         getFileDatabase().putPath(document.id, document.dc_id, type, 0, target.getAbsolutePath());
         FileLog.d("renamed download " + currentName + " -> " + target.getName());
+        return target;
+    }
+
+    /**
+     * A photo carries no document, so {@link #renameLegacyInternalName} skips it (it needs the document
+     * size to prove the download is complete). Photos downloaded before the readable naming existed
+     * therefore kept their internal "<volume>_<local>.jpg" name in the Telegram Images folder forever:
+     * the path database entry made the loader reuse that name on every later press, so pressing download
+     * again never changed anything. The path database is only written once a download finished
+     * (FileLoadOperation renames the ".temp" file first), so an existing entry means the file is complete
+     * and can be renamed in place.
+     */
+    private File renameLegacyPhotoInternalName(File file, MessageObject parentMessage, long documentId, int dcId, int type) {
+        if (file == null || parentMessage == null || documentId == 0) {
+            return null;
+        }
+        if (!parentMessage.isPhoto() || parentMessage.isAnyKindOfSticker() || !parentMessage.putInDownloadsStore) {
+            return null;
+        }
+        final String currentName = file.getName();
+        if (currentName == null || !currentName.matches("^\\d+_\\d+.*")) {
+            return null;
+        }
+        if (!file.isFile() || file.length() <= 0) {
+            return null;
+        }
+        String readable = MediaController.getStorageSaveName(parentMessage);
+        if (TextUtils.isEmpty(readable) || MediaController.isCacheLikeName(readable)) {
+            return null;
+        }
+        final File dir = file.getParentFile();
+        if (dir == null || readable.equals(currentName)) {
+            return null;
+        }
+        File target = new File(dir, readable);
+        if (target.getAbsolutePath().equals(file.getAbsolutePath())) {
+            return null;
+        }
+        if (target.exists()) {
+            // nxf: same probing as the download path and the document rename: a photo without a caption in a
+            // chat without a usable name gets the same readable name as its neighbours, so fall back to
+            // "<name>_<photoId>" and then "<name>_<photoId>_<n>" instead of leaving the internal name.
+            final int dot = readable.lastIndexOf('.');
+            final String suffix = "_" + (documentId % 100000);
+            final String baseName = dot > 0 ? readable.substring(0, dot) : readable;
+            final String extension = dot > 0 ? readable.substring(dot) : "";
+            String candidateName = baseName + suffix + extension;
+            int attempt = 1;
+            while (new File(dir, candidateName).exists() && attempt < 100) {
+                candidateName = baseName + suffix + "_" + attempt + extension;
+                attempt++;
+            }
+            target = new File(dir, candidateName);
+            if (target.exists()) {
+                return null;
+            }
+        }
+        try {
+            if (!file.renameTo(target)) {
+                return null;
+            }
+        } catch (Exception e) {
+            FileLog.e(e);
+            return null;
+        }
+        getFileDatabase().putPath(documentId, dcId, type, 0, target.getAbsolutePath());
+        FileLog.d("renamed download photo " + currentName + " -> " + target.getName());
         return target;
     }
 
