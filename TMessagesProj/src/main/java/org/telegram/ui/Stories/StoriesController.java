@@ -470,7 +470,13 @@ public class StoriesController {
         MessagesController.getInstance(currentAccount).putChats(storiesResponse.chats, fromCache);
 
         final int now = ConnectionsManager.getInstance(currentAccount).getCurrentTime();
-        resetPreloadBudget();
+        // nxf: prefetching is meant to warm the stories bar once per real list refresh. The DB pass
+        // at app start and every "next" pagination page walk the same loop, so refilling the budget
+        // there queues up to MAX_PRELOAD_PEERS more peers per page - previews nothing on that screen
+        // ever shows - i.e. pure background traffic and cache writes while the list is on screen.
+        if (!fromCache && !isNext) {
+            resetPreloadBudget();
+        }
         for (int i = 0; i < storiesResponse.peer_stories.size(); i++) {
             TL_stories.PeerStories userStories = storiesResponse.peer_stories.get(i);
             final long dialogId = DialogObject.getPeerDialogId(userStories.peer);
