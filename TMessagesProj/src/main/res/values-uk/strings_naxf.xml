@@ -149,8 +149,6 @@
     <string name="JoinDateChat">Ви приєдналися до **%1$s** **%2$s**.</string>
     <string name="CreationDateUserApproximately">Акаунт **%1$s** створено приблизно **%2$s**.</string>
     <string name="CreationDateSelfApproximately">Ви створили свій акаунт приблизно **%1$s**.</string>
-    <string name="ForceSnowfall">Примусовий снігопад</string>
-    <string name="ForceSnowfallInfo">Завжди показувати ефект снігопаду в заголовку, бічному меню та на тлі чату незалежно від дати.</string>
     <string name="CameraType">Тип камери</string>
     <string name="AlwaysSendInHD">Завжди надсилати в HD</string>
     <string name="ExtendedSettings">Розширені налаштування</string>
@@ -172,22 +170,17 @@
 
     <!-- AI Chat -->
     <string name="AIChat">ШІ-чат</string>
-    <string name="AIChatInfo">Налаштування сервісів, ролей та історії</string>
 <string name="AIChatInfo2">Створюйте текст із повідомлень або готуйте чернетки перед надсиланням.</string>
     <string name="AIChatServices">Сервіси</string>
     <string name="AIChatUseLlmProvider">Провайдер ШІ-перекладача</string>
     <string name="AIChatRoles">Ролі</string>
     <string name="AIChatMessageHistory">Історія повідомлень</string>
     <string name="AIChatSavedConversations">Збережені діалоги</string>
-    <string name="AIChatSaveHistory">Зберігати історію</string>
     <string name="AIChatHistoryInfo">Якщо увімкнено, ШІ пам’ятатиме попередні повідомлення в діалозі.</string>
-    <string name="AIChatOther">Інше</string>
     <string name="AIChatResponseStreaming">Потокова відповідь</string>
     <string name="AIChatResponseStreamingInfo">Показувати відповідь ШІ в реальному часі в міру генерації.</string>
     <string name="AIChatShowResponseOnly">Лише відповідь</string>
     <string name="AIChatInsertAsQuote">Вставляти відповідь як цитату</string>
-    <string name="AIChatNotConfigured">Не налаштовано</string>
-    <string name="AIChatAddService">Додати сервіс</string>
     <string name="AIChatServicesInfo">Додайте кінцеві точки ШІ-сервісів. Натисніть, щоб обрати типовий; довге натискання — редагувати або видалити.</string>
     <string name="AIChatNewService">Новий сервіс</string>
     <string name="AIChatEditService">Змінити сервіс</string>
@@ -198,15 +191,11 @@
     <string name="AIChatProvider">Постачальник послуг</string>
     <string name="AIChatProviderInfo">Виберіть відповідний сервіс для взаємодії з мовними моделями.</string>
     <string name="AIChatServiceInfo">Інформація про сервіс</string>
-    <string name="AIChatCustomProviderInfo">Введіть свою кінцеву точку, сумісну з OpenAI</string>
     <string name="AIChatFetchModels">Отримати список моделей</string>
-    <string name="AIChatTestConnection">Перевірити підключення</string>
-    <string name="AIChatTestSuccess">Підключення успішне</string>
     <string name="AIChatReasoning">Режим міркування</string>
     <string name="AIChatReasoningInfo">Увімкнути розширене мислення для моделей міркування (o1, o3, Gemini Thinking тощо)</string>
     <string name="AIChatTemperature">Температура</string>
 <string name="AIChatTemperatureInfo">Вищі значення роблять відповіді різноманітнішими, нижчі — точнішими.</string>
-    <string name="AIChatAddRole">Додати роль</string>
     <string name="AIChatRolesInfo">Створюйте ролі під свої потреби!</string>
     <string name="AIChatSuggestedRoles">Пропозиції</string>
     <string name="AIChatCustomRoles">Власні</string>
@@ -214,7 +203,6 @@
     <string name="AIChatNewRole">Нова роль</string>
     <string name="AIChatEditRole">Змінити роль</string>
     <string name="AIChatRoleName">Ім’я</string>
-    <string name="AIChatRolePrompt">Системний промпт</string>
     <string name="AIChatPromptHint">Промпт</string>
     <string name="AIChatProceed">Продовжити</string>
     <string name="AIChatGenerate">Згенерувати</string>
@@ -236,11 +224,6 @@
     <string name="AIChatWebSearchUnavailable">Для пошуку в інтернеті потрібна модель із підтримкою виклику інструментів через HTTPS.</string>
     <string name="AIChatWebSearchFailed">Не вдалося отримати відповідь із пошуком в інтернеті. Перевірте модель і спробуйте ще раз.</string>
     <string name="AIChatSearchProviderFailed">Помилка пошуку. Перевірте API-ключ, квоту та з’єднання.</string>
-    <string name="AIChatGenerateFromMessage">Згенерувати з повідомлення</string>
-    <string name="AIChatAddServiceHint">Натисніть, щоб додати нову кінцеву точку ШІ-сервісу</string>
-    <string name="AIChatSendPopupHint">Натисніть, щоб **додати API-ключ** і почати використовувати функції ШІ.</string>
-    <string name="AIChatAddRoleHint">Натисніть, щоб додати власну роль</string>
-    <string name="AIChatSelected">Вибрано</string>
     <string name="ClearConversationHistoryInfo">Очистити історію листування з ШІ?</string>
     <string name="AIChatHistoryCleared">Історію очищено</string>
 
@@ -335,7 +318,6 @@
     <string name="AIReplaceTelegramSummariesInfo">Стислий виклад довгих повідомлень і постів через ваш AI-сервіс</string>
 <string name="AIReplaceTelegramInfo">Вибрані функції використовують ваш AI-сервіс замість серверів Telegram, без обмежень Premium.</string>
 <string name="AIGeneration">Генерація ШІ</string>
-    <string name="AIChatHistoryEmpty">Збережених повідомлень ще немає</string>
     <string name="AIChatProtocolOpenAi">Сумісно з OpenAI</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>

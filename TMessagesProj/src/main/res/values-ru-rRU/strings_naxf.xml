@@ -201,8 +201,6 @@
     <string name="JoinDateChat">Вы присоединились к **%1$s** **%2$s**.</string>
     <string name="CreationDateUserApproximately">**%1$s** создал(а) свой аккаунт примерно **%2$s**.</string>
     <string name="CreationDateSelfApproximately">Вы создали свой аккаунт примерно **%1$s**.</string>
-    <string name="ForceSnowfall">Принудительный снегопад</string>
-    <string name="ForceSnowfallInfo">Всегда показывать эффект снегопада в заголовке, боковом меню и фоне чата, независимо от даты.</string>
     <string name="CameraType">Тип камеры</string>
     <string name="AlwaysSendInHD">Всегда отправлять в HD</string>
     <string name="ExtendedSettings">Расширенные настройки</string>
@@ -224,24 +222,17 @@
 
     <!-- AI Chat -->
     <string name="AIChat">ИИ-чат</string>
-    <string name="AIChatInfo">Настройка сервисов, ролей и истории</string>
 <string name="AIChatInfo2">Создавайте текст из сообщений или готовьте черновики перед отправкой.</string>
     <string name="AIChatServices">Сервисы</string>
     <string name="AIChatUseLlmProvider">Провайдер ИИ-переводчика</string>
     <string name="AIChatRoles">Роли</string>
     <string name="AIChatMessageHistory">История сообщений</string>
     <string name="AIChatSavedConversations">Сохранённые диалоги</string>
-    <string name="AIChatSaveHistory">Сохранять историю</string>
     <string name="AIChatHistoryInfo">Если включено, ИИ будет помнить предыдущие сообщения в диалоге.</string>
-    <string name="AIChatOther">Прочее</string>
     <string name="AIChatResponseStreaming">Потоковый ответ</string>
     <string name="AIChatResponseStreamingInfo">Показывать ответ ИИ по мере генерации в реальном времени.</string>
     <string name="AIChatShowResponseOnly">Только ответ</string>
     <string name="AIChatInsertAsQuote">Вставлять ответ как цитату</string>
-    <string name="AIChatNotConfigured">Не настроено</string>
-    <string name="AIChatAddService">Добавить сервис</string>
-    <string name="AIChatAddServiceHint">Нажмите, чтобы добавить новую конечную точку ИИ-сервиса</string>
-    <string name="AIChatSendPopupHint">Нажмите, чтобы **добавить API-ключ** и начать использовать функции ИИ.</string>
     <string name="AIChatServicesInfo">Добавьте конечные точки ИИ-сервисов. Нажмите, чтобы выбрать по умолчанию; долгое нажатие — редактировать или удалить.</string>
     <string name="AIChatNewService">Новый сервис</string>
     <string name="AIChatEditService">Изменить сервис</string>
@@ -252,16 +243,11 @@
     <string name="AIChatProvider">Поставщик услуг</string>
     <string name="AIChatProviderInfo">Выберите подходящий сервис для взаимодействия с языковыми моделями.</string>
     <string name="AIChatServiceInfo">Информация о сервисе</string>
-    <string name="AIChatCustomProviderInfo">Введите свою совместимую с OpenAI конечную точку</string>
     <string name="AIChatFetchModels">Получить список моделей</string>
-    <string name="AIChatTestConnection">Проверить подключение</string>
-    <string name="AIChatTestSuccess">Подключение успешно</string>
     <string name="AIChatReasoning">Режим рассуждения</string>
     <string name="AIChatReasoningInfo">Включить расширенное мышление для моделей рассуждения (o1, o3, Gemini Thinking и др.)</string>
     <string name="AIChatTemperature">Температура</string>
 <string name="AIChatTemperatureInfo">Более высокие значения делают ответы разнообразнее, более низкие — точнее.</string>
-    <string name="AIChatAddRole">Добавить роль</string>
-    <string name="AIChatAddRoleHint">Нажмите, чтобы добавить свою роль</string>
     <string name="AIChatRolesInfo">Создавайте роли под свои задачи!</string>
     <string name="AIChatSuggestedRoles">Предложения</string>
     <string name="AIChatCustomRoles">Свои</string>
@@ -269,7 +255,6 @@
     <string name="AIChatNewRole">Новая роль</string>
     <string name="AIChatEditRole">Изменить роль</string>
     <string name="AIChatRoleName">Имя</string>
-    <string name="AIChatRolePrompt">Системный промпт</string>
     <string name="AIChatPromptHint">Промпт</string>
     <string name="AIChatProceed">Продолжить</string>
     <string name="AIChatGenerate">Сгенерировать</string>
@@ -291,8 +276,6 @@
     <string name="AIChatWebSearchUnavailable">Для поиска в интернете нужна модель, поддерживающая вызов инструментов через HTTPS.</string>
     <string name="AIChatWebSearchFailed">Не удалось получить ответ с поиском в интернете. Проверьте модель и повторите попытку.</string>
     <string name="AIChatSearchProviderFailed">Поиск не удался. Проверьте API-ключ, квоту и соединение.</string>
-    <string name="AIChatGenerateFromMessage">Сгенерировать из сообщения</string>
-    <string name="AIChatSelected">Выбрано</string>
     <string name="ClearConversationHistoryInfo">Очистить историю переписки с ИИ?</string>
     <string name="AIChatHistoryCleared">История очищена</string>
 
@@ -403,7 +386,6 @@
     <string name="AIReplaceTelegramSummariesInfo">Краткое изложение длинных сообщений и постов через ваш AI-сервис</string>
 <string name="AIReplaceTelegramInfo">Выбранные функции используют ваш AI-сервис вместо серверов Telegram, без ограничений Premium.</string>
 <string name="AIGeneration">Генерация ИИ</string>
-    <string name="AIChatHistoryEmpty">Сохранённых сообщений пока нет</string>
     <string name="AIError502">Ошибка шлюза</string>
     <string name="ForceForwardStatusSentCount">%1$d/%2$d</string>
     <string name="RegexFiltersImportUrlHint">https://…</string>

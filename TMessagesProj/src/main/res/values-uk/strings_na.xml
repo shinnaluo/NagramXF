@@ -98,11 +98,6 @@
     <string name="ShowTimeHint">Натисніть на час для детальної інформації</string>
     <string name="SearchHashtagDefaultPageChannel">Типова сторінка пошуку хештегів у каналах</string>
     <string name="SearchHashtagDefaultPageChat">Типова сторінка пошуку хештегів у чатах</string>
-    <string name="Pangu" translatable="false">Pangu</string>
-    <string name="EnablePanguOnSending">Увімкнути Pangu під час надсилання</string>
-    <string name="PanguInfo">Автоматичне форматування тексту пробілами для кращої читабельності між символами CJK, латиницею, цифрами та пунктуацією.</string>
-    <string name="SendWithPangu">Надіслати через Pangu</string>
-    <string name="SendWithoutPangu">Надіслати без Pangu</string>
     <string name="DefaultHlsVideoQuality">Типова якість відео HLS</string>
     <string name="DisableBotOpenButton">Вимкнути кнопку відкриття бота</string>
     <string name="CustomTitleUserName">Використовувати ім’я користувача як заголовок</string>

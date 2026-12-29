@@ -23,7 +23,6 @@
     <string name="DependsOnDate">날짜에 따라 변경</string>
     <string name="Christmas">성탄절</string>
     <string name="Valentine">발렌타인데이</string>
-    <string name="Snowflakes">눈송이</string>
     <string name="Fireworks">불꽃놀이</string>
     <string name="DeleteDownloadedFile">지우기</string>
     <string name="TestBackend">테스트 백엔드</string>

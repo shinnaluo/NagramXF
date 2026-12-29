@@ -93,10 +93,6 @@
     <string name="ShowTimeHint">자세히 보려면 시간을 탭하세요.</string>
     <string name="SearchHashtagDefaultPageChannel">채널의 기본 해시태그 검색 페이지</string>
     <string name="SearchHashtagDefaultPageChat">채팅의 기본 해시태그 검색 페이지</string>
-    <string name="EnablePanguOnSending">보낼 때 Pangu 활성화</string>
-    <string name="PanguInfo">가독성을 높이기 위해 CJK(중국어, 일본어, 한국어), 반각 영문자, 숫자, 기호 사이에 공백을 자동으로 삽입합니다.</string>
-    <string name="SendWithPangu">Pangu로 보내기</string>
-    <string name="SendWithoutPangu">Pangu 없이 보내기</string>
     <string name="DefaultHlsVideoQuality">기본 HLS 동영상 화질</string>
     <string name="DisableBotOpenButton">봇 열기 버튼 비활성화</string>
     <string name="CustomTitleUserName">사용자 닉네임을 제목으로 사용</string>

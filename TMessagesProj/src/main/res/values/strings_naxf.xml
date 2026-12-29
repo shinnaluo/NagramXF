@@ -149,8 +149,6 @@
     <string name="JoinDateChat">You joined **%1$s** on **%2$s**.</string>
     <string name="CreationDateUserApproximately">**%1$s** created their account approximately on **%2$s**.</string>
     <string name="CreationDateSelfApproximately">You created your account approximately on **%1$s**.</string>
-    <string name="ForceSnowfall">Force Snowfall</string>
-    <string name="ForceSnowfallInfo">Always show the snowfall effect on the title bar, side drawer and chat background, regardless of the date.</string>
     <string name="CameraType">Camera type</string>
     <string name="AlwaysSendInHD">Always Send in HD</string>
     <string name="ExtendedSettings">Extended Settings</string>
@@ -172,22 +170,17 @@
 
     <!-- AI Chat -->
     <string name="AIChat">AI Chat</string>
-    <string name="AIChatInfo">Setup Services, Roles, and History</string>
 <string name="AIChatInfo2">Generate text from messages, or draft content before sending.</string>
     <string name="AIChatServices">Services</string>
     <string name="AIChatUseLlmProvider">Use AI Translator Provider</string>
     <string name="AIChatRoles">Roles</string>
     <string name="AIChatMessageHistory">Message History</string>
     <string name="AIChatSavedConversations">Saved Conversations</string>
-    <string name="AIChatSaveHistory">Save History</string>
     <string name="AIChatHistoryInfo">When enabled, the AI will remember previous messages in the conversation.</string>
-    <string name="AIChatOther">Other</string>
     <string name="AIChatResponseStreaming">Response Streaming</string>
     <string name="AIChatResponseStreamingInfo">Show AI responses as they are generated in real-time.</string>
     <string name="AIChatShowResponseOnly">Show Response Only</string>
     <string name="AIChatInsertAsQuote">Insert Response as Quote</string>
-    <string name="AIChatNotConfigured">Not configured</string>
-    <string name="AIChatAddService">Add Service</string>
     <string name="AIChatServicesInfo">Add your AI service endpoints. Tap to set as default, long-press to edit or delete.</string>
     <string name="AIChatNewService">New Service</string>
     <string name="AIChatEditService">Edit Service</string>
@@ -198,15 +191,11 @@
     <string name="AIChatProvider">Service Provider</string>
     <string name="AIChatProviderInfo">Choose a suitable service to interact with language models.</string>
     <string name="AIChatServiceInfo">Service Information</string>
-    <string name="AIChatCustomProviderInfo">Enter your own OpenAI-compatible endpoint</string>
     <string name="AIChatFetchModels">Fetch Models</string>
-    <string name="AIChatTestConnection">Test Connection</string>
-    <string name="AIChatTestSuccess">Connection successful</string>
     <string name="AIChatReasoning">Reasoning Mode</string>
     <string name="AIChatReasoningInfo">Enable extended thinking for reasoning models (o1, o3, Gemini Thinking, etc.)</string>
     <string name="AIChatTemperature">Temperature</string>
 <string name="AIChatTemperatureInfo">Higher values make replies more varied, lower values keep them focused.</string>
-    <string name="AIChatAddRole">Add Role</string>
     <string name="AIChatRolesInfo">Create roles for your specific needs!</string>
     <string name="AIChatSuggestedRoles">Suggestions</string>
     <string name="AIChatCustomRoles">Custom</string>
@@ -214,7 +203,6 @@
     <string name="AIChatNewRole">New Role</string>
     <string name="AIChatEditRole">Edit Role</string>
     <string name="AIChatRoleName">Name</string>
-    <string name="AIChatRolePrompt">System Prompt</string>
     <string name="AIChatPromptHint">Prompt</string>
     <string name="AIChatProceed">Proceed</string>
     <string name="AIChatGenerate">Generate</string>
@@ -236,11 +224,6 @@
     <string name="AIChatWebSearchUnavailable">Web search requires a compatible model with tool calling over HTTPS.</string>
     <string name="AIChatWebSearchFailed">Could not complete generation with web search. Check the model and try again.</string>
     <string name="AIChatSearchProviderFailed">Search failed. Check the API key, quota, and connection.</string>
-    <string name="AIChatGenerateFromMessage">Generate from Message</string>
-    <string name="AIChatAddServiceHint">Tap to add a new AI service endpoint</string>
-    <string name="AIChatSendPopupHint">Tap to **add an API Key** to get started with AI features.</string>
-    <string name="AIChatAddRoleHint">Tap to add a custom role</string>
-    <string name="AIChatSelected">Selected</string>
     <string name="ClearConversationHistoryInfo">Are you sure you want to clear the AI conversation history?</string>
     <string name="AIChatHistoryCleared">History cleared</string>
 
@@ -335,7 +318,6 @@
     <string name="AIReplaceTelegramSummariesInfo">Summarize long messages and posts with your AI service</string>
 <string name="AIReplaceTelegramInfo">Selected features use your AI service instead of Telegram servers, with no Premium limits.</string>
 <string name="AIGeneration">AI Generation</string>
-    <string name="AIChatHistoryEmpty">No saved messages yet</string>
     <string name="AIChatProtocolOpenAi">OpenAI compatible</string>
     <string name="AIChatProtocolAnthropic">Anthropic Claude</string>
     <string name="AIChatProtocolGemini">Google Gemini</string>
