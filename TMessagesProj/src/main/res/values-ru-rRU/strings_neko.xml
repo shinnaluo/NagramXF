@@ -63,7 +63,6 @@
     <string name="TabTitleTypeIcon">Значки</string>
     <string name="TabTitleTypeMix">Названия и значки</string>
     <string name="ConfirmAVMessage">Спрашивать перед отправкой видео/голосовых сообщений</string>
-    <string name="AskBeforeCalling">Спрашивать перед звонком</string>
     <string name="ConfirmCall">Подтверждение звонка</string>
     <string name="CallTo">Позвонить **%1$s**?</string>
     <string name="DisableNumberRounding">Не округлять числа</string>
@@ -197,8 +196,6 @@
     <string name="UnblockAll">Разблокировать всех</string>
     <string name="UnblockAllWarn">Вы уверены, что хотите разблокировать **всех пользователей и ботов**?</string>
     <string name="BlockedListEmpty">Вы никого не заблокировали :)</string>
-    <string name="AddProxySocks5">Добавить прокси SOCKS5</string>
-    <string name="AddProxyTelegram">MTProto-прокси</string>
     <string name="RetestPing">Пересчитать пинг всех серверов</string>
     <string name="ExportStickers">Экспорт стикеров</string>
     <string name="ImportStickersX">Импорт стикеров</string>
@@ -208,7 +205,6 @@
     <string name="ImportedProxies">Импортированные прокси:</string>
     <string name="DeleteAllServer">Удалить все</string>
     <string name="DeleteUnavailableServer">Удалить недоступные</string>
-    <string name="ImportProxyFromClipboard">Импорт из буфера обмена</string>
     <string name="BrokenLink">Неверная ссылка</string>
     <string name="ShareQRCode">QR-код</string>
     <string name="ScanQRCode">Сканировать QR-код</string>

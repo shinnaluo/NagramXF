@@ -136,7 +136,6 @@
     <string name="MaximumMediaSizeWiFi">Ліміт розміру (Wi-Fi)</string>
     <string name="ShowFilteredMessagesMenuText">Показувати відфільтровані</string>
     <string name="HideFilteredMessagesMenuText">Приховувати відфільтровані</string>
-    <string name="HideProxySponsorChannel">Приховати спонсорський проксі-канал</string>
     <string name="hideSponsoredMessage">Приховати спонсорські повідомлення</string>
     <string name="DisableAds">Вимкнути рекламу</string>
     <string name="StickerSizeLeft">Менше</string>

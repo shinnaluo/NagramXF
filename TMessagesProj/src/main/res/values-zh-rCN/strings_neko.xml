@@ -72,7 +72,6 @@
     <string name="TabTitleTypeIcon">图标</string>
     <string name="TabTitleTypeMix">图标与标题</string>
     <string name="ConfirmAVMessage">发送视频/语音留言前确认</string>
-    <string name="AskBeforeCalling">呼叫前确认</string>
     <string name="ConfirmCall">确认呼叫</string>
     <string name="CallTo">呼叫 **%1$s**？</string>
     <string name="DisableNumberRounding">禁用数字舍入</string>
@@ -206,8 +205,6 @@
     <string name="UnblockAll">解除屏蔽所有账户</string>
     <string name="UnblockAllWarn">您确定要解除屏蔽**所有用户和机器人**吗？</string>
     <string name="BlockedListEmpty">您还没有屏蔽任何人 :)</string>
-    <string name="AddProxySocks5">添加 SOCKS5 代理</string>
-    <string name="AddProxyTelegram">添加 MTProto 代理</string>
     <string name="RetestPing">重新测试所有 Ping 值</string>
     <string name="ExportStickers">导出贴纸集</string>
     <string name="ImportStickersX">从文件导入贴纸集</string>
@@ -217,7 +214,6 @@
     <string name="ImportedProxies">导入代理服务器列表: </string>
     <string name="DeleteAllServer">删除所有服务器</string>
     <string name="DeleteUnavailableServer">删除不可用的服务器</string>
-    <string name="ImportProxyFromClipboard">从剪贴板导入</string>
     <string name="BrokenLink">未知或损坏的链接</string>
     <string name="ShareQRCode">二维码</string>
     <string name="ScanQRCode">扫描二维码</string>

@@ -202,7 +202,6 @@
     <string name="SendLockedCustomEmojiAsStickerInfo">僅支援 WebP/WebM 自訂 Emoji。僅支援 TGS 的 Emoji 不包含在內。</string>
     <string name="ShowFilteredMessagesMenuText">顯示過濾訊息</string>
     <string name="HideFilteredMessagesMenuText">隱藏過濾訊息</string>
-    <string name="HideProxySponsorChannel">隱藏代理贊助商頻道</string>
     <string name="hideSponsoredMessage">隱藏贊助訊息</string>
     <string name="DisableAds">禁用廣告</string>
     <string name="GoogleCloudTransKey">Google Cloud 翻譯金鑰</string>

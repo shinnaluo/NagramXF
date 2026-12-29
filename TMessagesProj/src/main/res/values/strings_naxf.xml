@@ -136,7 +136,6 @@
     <string name="MaximumMediaSizeWiFi">Media size limit (WiFi)</string>
     <string name="ShowFilteredMessagesMenuText">Show Filtered</string>
     <string name="HideFilteredMessagesMenuText">Hide Filtered</string>
-    <string name="HideProxySponsorChannel">Hide proxy sponsor channel</string>
     <string name="hideSponsoredMessage">Hide sponsored messages</string>
     <string name="DisableAds">Disable ads</string>
     <string name="StickerSizeLeft">Small</string>

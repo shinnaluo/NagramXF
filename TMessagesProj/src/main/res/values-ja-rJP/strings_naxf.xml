@@ -190,7 +190,6 @@
     <string name="SendLockedCustomEmojiAsStickerInfo">WebP/WebM のカスタム絵文字のみ対応しています。TGS 専用の絵文字は含まれません。</string>
     <string name="ShowFilteredMessagesMenuText">フィルタリングされたメッセージを表示</string>
     <string name="HideFilteredMessagesMenuText">フィルタリングされたメッセージを隠す</string>
-    <string name="HideProxySponsorChannel">プロキシのスポンサー チャンネルを非表示</string>
     <string name="hideSponsoredMessage">スポンサー メッセージを非表示</string>
     <string name="DisableAds">広告を無効化</string>
     <string name="GoogleCloudTransKey">Google Cloud 翻訳キー</string>

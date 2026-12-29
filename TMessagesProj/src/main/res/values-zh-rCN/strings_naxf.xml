@@ -128,7 +128,6 @@
     <string name="SendLockedCustomEmojiAsStickerInfo">仅支持 WebP/WebM 自定义 Emoji。仅支持 TGS 的 Emoji 不包含在内。</string>
     <string name="ShowFilteredMessagesMenuText">显示过滤消息</string>
     <string name="HideFilteredMessagesMenuText">隐藏过滤消息</string>
-    <string name="HideProxySponsorChannel">隐藏代理赞助商频道</string>
     <string name="hideSponsoredMessage">隐藏赞助消息</string>
     <string name="DisableAds">禁用广告</string>
     <string name="StickerSizeLeft">小</string>

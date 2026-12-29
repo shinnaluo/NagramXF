@@ -190,10 +190,6 @@
     <string name="Unavailable">Unavailable</string>
     <string name="ConnectingToProxy">Connecting to proxy</string>
     <string name="ConnectingToProxyWithDots">Connecting to proxy...</string>
-    <string name="MenuProxyTitle">Proxy</string>
-    <string name="MenuProxyDisabled">Disabled</string>
-    <string name="MenuProxyConnecting">Connecting</string>
-    <string name="MenuProxyConnected">Connected</string>
     <string name="ConnectingConnectProxy">Connect Proxy</string>
     <string name="Updating">Updating...</string>
     <string name="NewSecretChat">New Secret Chat</string>
@@ -1890,8 +1886,6 @@
     <string name="NotificationActionPinnedGifUser">%1$s pinned a GIF</string>
     <string name="NotificationActionPinnedMusicUser">%1$s pinned an audio file</string>
     <string name="NotificationActionMissedCallConference">You missed a call from %1$s</string>
-    <string name="NotificationActionMissedCallConferenceOther_one">You missed a call from %2$s and %1$d other</string>
-    <string name="NotificationActionMissedCallConferenceOther_other">You missed a call from %2$s and %1$d others</string>
     <string name="SecretChatName">Telegram</string>
     <!--contacts view-->
     <string name="SelectContact">Select Contact</string>
@@ -2681,33 +2675,18 @@
     <string name="SegmentationRestore">Restore</string>
     <string name="EditPack">edit</string>
     <string name="PasteFromClipboard">Paste from clipboard</string>
-    <string name="ProxySettings">Proxy Settings</string>
-    <string name="ProxyDetails">Proxy Details</string>
     <string name="Proxy">Proxy</string>
-    <string name="ProxyConnections">Connections</string>
     <string name="ProxyAddedSuccess">Proxy added.</string>
-    <string name="AddProxy">Add Proxy</string>
-    <string name="DeleteProxy">Delete Proxy?</string>
-    <string name="DeleteProxyTitle">Delete Proxy</string>
-    <string name="DeleteProxyConfirm">Are you sure you want to delete this proxy?</string>
-    <string name="DeleteProxyMultiConfirm">Are you sure you want to delete these proxies?</string>
     <string name="UseProxyTitle">Proxy Server</string>
-    <string name="UseProxySettings">Use Proxy</string>
     <string name="UseProxyAddress">Server</string>
     <string name="UseProxyPassword">Password</string>
     <string name="UseProxyPort">Port</string>
     <string name="UseProxySecret">Secret</string>
     <string name="UseProxyUsername">Username</string>
-    <string name="UseProxySocks5">SOCKS5 Proxy</string>
-    <string name="UseProxyTelegram">MTProto Proxy</string>
-    <string name="UseProxyWeb">WEB Proxy</string>
     <string name="UseProxyTelegramError">The proxy you are using is not configured correctly and will be disabled. Please find another one.</string>
     <string name="UseProxySponsor">Proxy sponsor</string>
     <string name="UseProxySponsorInfo">This channel is shown by your proxy server. To remove this channel from your chat list, disable the proxy in Telegram Settings.</string>
-    <string name="UseProxyInfo">SOCKS5 proxy settings.</string>
-    <string name="UseProxyTelegramInfo">MTProto proxy settings.</string>
     <string name="UseProxyTelegramInfo2">This proxy may display a sponsored channel in your chat list. This doesn\'t reveal any of your Telegram traffic.</string>
-    <string name="UseProxyWebInfo">WEB proxy uses an HTTPS page inside a private WebView. Enter a hostname without a scheme or path and a 16-byte MTProxy secret. This proof of concept requires a current Android System WebView and is intended for foreground testing.</string>
     <string name="ConnectingToProxyEnable">Enable</string>
     <string name="LowDiskSpaceTitle">Attention</string>
     <string name="LowDiskSpaceMessage">Your device is almost out of disk space. To free some space, you can set up Telegram to cache only recent media.</string>
@@ -3588,16 +3567,9 @@
     <string name="FilesReceivedCount_other">**%s** files received</string>
     <string name="FilesDataUsage">Files</string>
     <string name="CallsDataUsage">Calls</string>
-    <string name="OutgoingCalls">Outgoing calls</string>
-    <string name="IncomingCalls">Incoming calls</string>
     <string name="IncomingCallsSystemSetting">Internal calls notifications</string>
     <string name="InternalNotificationsSystemSetting">Internal notifications</string>
     <string name="IncomingCallsSystemSettingDescription">You can change ringtone sound in Telegram -> Settings -> Notifications and Sounds.</string>
-    <string name="OutgoingCallsCount_one">%1$d outgoing call</string>
-    <string name="OutgoingCallsCount_other">%1$d outgoing calls</string>
-    <string name="IncomingCallsCount_one">%1$d incoming call</string>
-    <string name="IncomingCallsCount_other">%1$d incoming calls</string>
-    <string name="CallsTotalTime">Total time</string>
     <string name="TotalDataUsage">Total</string>
     <string name="TotalNetworkUsage">Total network usage</string>
     <string name="DataUsageSectionsInfo">Tap on each section for detailed view.</string>
@@ -4306,10 +4278,8 @@
     <string name="CallMessageVideoOutgoingMissed">Cancelled Video Call</string>
     <string name="CallMessageVideoIncomingDeclined">Declined Video Call</string>
     <string name="CallMessageWithDuration">%1$s (%2$s)</string>
-    <string name="NoRecentCalls">No recent calls</string>
     <string name="MakeYourFirstCall">Make your first call</string>
     <string name="MakeYourFirstCallHint">You can make end-to-end encrypted calls\nwith up to %d friends at once</string>
-    <string name="NoRecentCallsInfo">Your recent voice and video calls\nwill appear here.</string>
     <string name="VoipPeerIncompatible">**%1$s**\'s app is using an incompatible protocol. They need to update their app before you can call them.</string>
     <string name="VoipPeerOutdated">**%1$s**\'s app does not support calls. They need to update their app before you can call them.</string>
     <string name="VoipPeerVideoOutdated">Sorry, **%1$s** is using an old version of Telegram that doesn\'t support video calls.</string>
@@ -4343,7 +4313,6 @@
     <string name="CallReportSent">Thank you for helping make Telegram calls better.</string>
     <string name="TranscriptionReportSent">Thank you for your feedback.</string>
     <string name="VoipQuickReplies">Respond with Text</string>
-    <string name="VoipQuickRepliesExplain">These quick responses will be available when you respond to an incoming call with a Telegram message. Change them to say anything you like.</string>
     <string name="AllowCustomQuickReply">Allow Custom</string>
     <string name="VoipInCallBrandingWithName">Telegram Call to %s</string>
     <string name="VoipInVideoCallBrandingWithName">Telegram Video Call to %s</string>
@@ -4367,7 +4336,6 @@
     <string name="VoipMutedByAdmin">Muted by admin</string>
     <string name="VoipMutedByAdminShort">Muted</string>
     <string name="VoipMutedTapForSpeak">tap if you want to speak</string>
-    <string name="VoipMutedTapedForSpeak">You asked to speak</string>
     <string name="VoipMutedTapedForSpeakShort">Wait...</string>
     <string name="VoipMutedTapedForSpeakInfo">We let the speakers know</string>
     <string name="VoipMute">Mute</string>
@@ -4375,8 +4343,6 @@
     <string name="VoipStopVideo">Stop Video</string>
     <string name="VoipSpeaker">Speaker</string>
     <string name="VoipFlip">Flip</string>
-    <string name="VoipSwitchToVideoCall">Switch to video call?</string>
-    <string name="VoipSwitch">SWITCH</string>
     <string name="VoipUserMicrophoneIsOff">%s\'s microphone is off</string>
     <string name="VoipUserCameraIsOff">%s\'s camera is off</string>
     <string name="AcceptCall">Accept</string>
@@ -4457,7 +4423,6 @@
     <string name="VoipChannelViewVoiceChat">VIEW LIVE STREAM</string>
     <string name="VoipChannelVoiceChat">Live Stream</string>
     <string name="VoipChannelLabelLive">LIVE</string>
-    <string name="VoipChannelWatching">watching</string>
     <string name="VoipChannelScheduledVoiceChat">Scheduled Live Stream</string>
     <string name="VoipChannelOpenVoiceChat">Open live stream</string>
     <string name="VoipChannelJoinAnonymousAdmin">Sorry, you can\'t join live streams as an anonymous administrator.</string>
@@ -4503,7 +4468,6 @@
     <string name="VoipGroupInviteCanSpeak">Can speak</string>
     <string name="VoipGroupInviteListenOnly">Listen only</string>
     <string name="VoipGroupCopySpeakerLinkNoCaps">Copy speaker link</string>
-    <string name="VoipGroupCopyListenLinkNoCaps">Copy listener link</string>
     <string name="VoipGroupYouCanNowSpeak">You can now speak.</string>
     <string name="VoipGroupYouCanNowSpeakIn">You can now speak in **%1$s**.</string>
     <string name="VoipGroupStopRecordingTitle">Stop recording</string>
@@ -4562,7 +4526,6 @@
     <string name="VoipChatChatJoined">**%1$s** joined the voice chat.</string>
     <string name="VoipChannelUserJoined">**%1$s** joined the live stream.</string>
     <string name="VoipChannelChatJoined">**%1$s** joined the live stream.</string>
-    <string name="VoipChatActiveChats">Active voice chats</string>
     <string name="VoipChatRecentCalls">Recent calls</string>
     <string name="RecentCalls">Recent calls</string>
     <string name="VoipChatStartScreenCapture">Share screen</string>
@@ -4667,7 +4630,6 @@
     <string name="PermanentLinkForThisAdmin">Invite link for this admin</string>
     <string name="QRCodeLinkHelpChannel">Everyone on Telegram can scan this code to join your channel.</string>
     <string name="QRCodeLinkHelpChannelDirect">Everyone on Telegram can scan this code to write to your channel.</string>
-    <string name="QRCodeLinkHelpProxy">Your friends can add this proxy by scanning this code with phone or in-app camera.</string>
     <string name="QRCodeLinkHelpFolder">Everyone on Telegram can scan this code to add this folder and join the chats included in this invite link.</string>
     <string name="QRCodeLinkGroupCall">Everyone on Telegram can scan this code to join your group call.</string>
     <string name="LinkInfoChannel">Anyone who has Telegram installed will be able to join your channel by following this link.</string>
@@ -6224,9 +6186,6 @@
     <string name="SendMediaEmbededLinks">Embed Links</string>
     <string name="SendMediaPolls">Polls</string>
     <string name="UseEmoji">Use an emoji</string>
-    <string name="UseProxyRotation">Auto-switch proxies</string>
-    <string name="ProxyRotationTimeoutInfo">You can configure the timeout for connecting to the nearest active proxy if the current one stops working.</string>
-    <string name="ProxyRotationTimeoutSeconds">%1$d sec.</string>
     <string name="PeerRequirements">Requirements</string>
     <string name="PeerRequirementPremiumTrue">The user should have a Premium subscription.</string>
     <string name="PeerRequirementPremiumFalse">The user should not have a Premium subscription.</string>
@@ -6345,8 +6304,6 @@
     <string name="InviteRestrictedUsers_one">**%d user** restrict adding them to groups. You can send them an invite link as message instead.</string>
     <string name="InviteRestrictedUsers_other">**%d users** restrict adding them to groups. You can send them an invite link as message instead.</string>
     <string name="InviteCallRestrictedUsersOne">**%s** restricts calling them. You can send them an invite link to this call instead.</string>
-    <string name="InviteCallRestrictedUsers_one">**%d user** restricts calling them. You can send them an invite link to this call instead.</string>
-    <string name="InviteCallRestrictedUsers_other">**%d users** restrict calling them. You can send them an invite link to this call instead.</string>
     <string name="InviteChannelRestrictedUsersOne">**%s** restrict adding them to channels. You can send them an invite link as message instead.</string>
     <string name="InviteChannelRestrictedUsers_one">**%d user** restrict adding them to channels. You can send them an invite link as message instead.</string>
     <string name="InviteChannelRestrictedUsers_other">**%d users** restrict adding them to channels. You can send them an invite link as message instead.</string>
@@ -8254,7 +8211,6 @@
     <string name="InviteCallMessagePremiumBlockedOne">**%1$s** only accepts messages and invitations to calls from Contacts and **Premium** users.</string>
     <string name="InviteCallMessagePremiumBlockedTwo">**%1$s** and **%2$s** only accept messages and invitations to calls from Contacts and **Premium** users.</string>
     <string name="InviteCallMessagePremiumBlockedThree">**%1$s**, **%2$s** and **%3$s** only accept invitations to calls from Contacts and **Premium** users.</string>
-    <string name="InviteCallMessagePremiumBlockedMany_other">**%2$s**, **%3$s** and **%1$d** more people only accept messages and invitations to calls from Contacts and **Premium** users.</string>
     <string name="InvitePremiumBlockedSubscribe">Subscribe to Telegram Premium</string>
     <string name="InvitePremiumBlockedOr">or</string>
     <string name="InviteBlockedTitle">Invite via Link</string>
@@ -10015,8 +9971,6 @@
     <string name="GroupCallLinkText">You are invited to join a Telegram call.</string>
     <string name="GroupCallLinkText2One">**%1$s** already joined this call.</string>
     <string name="GroupCallLinkText2Two">**%1$s** and **%2$s** already joined this call.</string>
-    <string name="GroupCallLinkText2Many_one">**%2$s**, **%3$s** and **%1$d** more person already joined this call.</string>
-    <string name="GroupCallLinkText2Many_other">**%2$s**, **%3$s** and **%1$d** more people already joined this call.</string>
     <string name="GroupCallLinkMicrophone">Turn on the microphone</string>
     <string name="GroupCallLinkJoin">Join Group Call</string>
     <string name="GroupCallCreateTitle">Start Group Call</string>
@@ -10029,8 +9983,6 @@
     <string name="GroupCallTabWasShownTitle">**Calls** tab is now visible</string>
     <string name="GroupCallTabWasHiddenTitle">**Calls** tab is now hidden</string>
     <string name="GroupCalMessageDecryptionError">Unsupported message</string>
-    <string name="GroupCallCreateInfo_one">You can add up to %d participant to a call.</string>
-    <string name="GroupCallCreateInfo_other">You can add up to %d participants to a call.</string>
     <string name="GroupCallCreateLink">Create Call Link</string>
     <string name="GroupCallCreatedLinkTitle">Call Link</string>
     <string name="GroupCallCreatedLinkText">Anyone on Telegram can join your call by following the link below.</string>
@@ -10043,8 +9995,6 @@
     <string name="ConferenceCallOutgoing">Outgoing Group Call</string>
     <string name="ConferenceCallIncoming">Incoming Group Call</string>
     <string name="ConferenceCallMissed">Missed Group Call</string>
-    <string name="ConferenceCallOther_one">%d person</string>
-    <string name="ConferenceCallOther_other">%d people</string>
     <string name="GroupCallCreatedLinkRevokedTitle">Link Revoked</string>
     <string name="GroupCallCreatedLinkRevokedText">New link has been generated.</string>
     <string name="GroupCallStopCallingInvite">Stop Calling</string>

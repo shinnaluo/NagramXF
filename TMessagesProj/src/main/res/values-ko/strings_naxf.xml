@@ -131,7 +131,6 @@
     <string name="MaximumMediaSizeWiFi">미디어 용량 제한(Wi-Fi)</string>
     <string name="ShowFilteredMessagesMenuText">필터링된 메시지 표시</string>
     <string name="HideFilteredMessagesMenuText">필터링된 메시지 숨기기</string>
-    <string name="HideProxySponsorChannel">프록시 스폰서 채널 숨기기</string>
     <string name="hideSponsoredMessage">스폰서 메시지 숨기기</string>
     <string name="DisableAds">광고 사용 안 함</string>
     <string name="StickerSizeLeft">작게</string>

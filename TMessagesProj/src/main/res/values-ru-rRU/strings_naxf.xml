@@ -188,7 +188,6 @@
     <string name="SendLockedCustomEmojiAsStickerInfo">Поддерживаются только пользовательские Emoji в формате WebP/WebM. Emoji только в формате TGS не поддерживаются.</string>
     <string name="ShowFilteredMessagesMenuText">Показывать отфильтрованные</string>
     <string name="HideFilteredMessagesMenuText">Скрывать отфильтрованные</string>
-    <string name="HideProxySponsorChannel">Скрыть спонсорский прокси-канал</string>
     <string name="hideSponsoredMessage">Скрыть спонсируемые сообщения</string>
     <string name="DisableAds">Отключить рекламу</string>
     <string name="StickerSizeLeft">Меньше</string>

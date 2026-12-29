@@ -72,7 +72,6 @@
     <string name="TabTitleTypeIcon">Icons</string>
     <string name="TabTitleTypeMix">Icons with Titles</string>
     <string name="ConfirmAVMessage">Ask Before Sending Video/Voice Message</string>
-    <string name="AskBeforeCalling">Ask Before Calling</string>
     <string name="ConfirmCall">Confirm calling</string>
     <string name="CallTo">Call to **%1$s**?</string>
     <string name="DisableNumberRounding">Disable Number Rounding</string>
@@ -208,8 +207,6 @@
     <string name="UnblockAll">Unblock All</string>
     <string name="UnblockAllWarn">Are you sure you want to unblock **all users and bots**?</string>
     <string name="BlockedListEmpty">You haven\'t blocked anyone :)</string>
-    <string name="AddProxySocks5">Add SOCKS5 Proxy</string>
-    <string name="AddProxyTelegram">Add MTProto Proxy</string>
     <string name="RetestPing">Retest ping for all servers</string>
     <string name="ExportStickers">Export Stickers</string>
     <string name="ImportStickersX">Import stickers from file</string>
@@ -219,7 +216,6 @@
     <string name="ImportedProxies">Imported proxy servers: </string>
     <string name="DeleteAllServer">Delete all servers</string>
     <string name="DeleteUnavailableServer">Delete unavailable servers</string>
-    <string name="ImportProxyFromClipboard">Import From Clipboard</string>
     <string name="BrokenLink">Unknown / Broken Link</string>
     <string name="ShareQRCode">QR Code</string>
     <string name="ScanQRCode">Scan QR Code</string>

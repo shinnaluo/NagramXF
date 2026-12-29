@@ -72,7 +72,6 @@
     <string name="TabTitleTypeIcon">圖示</string>
     <string name="TabTitleTypeMix">圖示與標題</string>
     <string name="ConfirmAVMessage">傳送影片/語音留言前確認</string>
-    <string name="AskBeforeCalling">通話前確認</string>
     <string name="ConfirmCall">確認通話</string>
     <string name="CallTo">撥打給 **%1$s**？</string>
     <string name="DisableNumberRounding">停用數字四捨五入</string>
@@ -205,8 +204,6 @@
     <string name="UnblockAll">解除封鎖所有帳號</string>
     <string name="UnblockAllWarn">您確定要解除封鎖**所有使用者和機器人**嗎？</string>
     <string name="BlockedListEmpty">您還沒有封鎖任何人 :)</string>
-    <string name="AddProxySocks5">新增 SOCKS5 代理</string>
-    <string name="AddProxyTelegram">新增 MTProto 代理</string>
     <string name="RetestPing">重新測試所有 Ping 值</string>
     <string name="ExportStickers">匯出貼圖包</string>
     <string name="ImportStickersX">從檔案匯入貼圖包</string>
@@ -216,7 +213,6 @@
     <string name="ImportedProxies">已匯入的代理伺服器: </string>
     <string name="DeleteAllServer">刪除所有伺服器</string>
     <string name="DeleteUnavailableServer">刪除不可用的伺服器</string>
-    <string name="ImportProxyFromClipboard">從剪貼簿匯入</string>
     <string name="BrokenLink">未知或損壞的連結</string>
     <string name="ShareQRCode">QR 碼</string>
     <string name="ScanQRCode">掃描 QR 碼</string>

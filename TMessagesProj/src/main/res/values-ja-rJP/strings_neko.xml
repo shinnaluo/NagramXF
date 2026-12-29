@@ -64,7 +64,6 @@
     <string name="TabTitleTypeIcon">アイコン</string>
     <string name="TabTitleTypeMix">アイコンとタイトル</string>
     <string name="ConfirmAVMessage">ビデオ/音声メッセージの送信前に確認</string>
-    <string name="AskBeforeCalling">通話前に確認</string>
     <string name="ConfirmCall">通話を確認</string>
     <string name="CallTo">**%1$s** に電話をかけますか？</string>
     <string name="DisableNumberRounding">数値の丸めを無効化</string>
@@ -197,8 +196,6 @@
     <string name="UnblockAll">すべてのブロックを解除</string>
     <string name="UnblockAllWarn">**すべてのユーザーとボット**のブロックを解除してもよろしいですか？</string>
     <string name="BlockedListEmpty">あなたは誰もブロックしていません :)</string>
-    <string name="AddProxySocks5">SOCKS5 プロキシを追加</string>
-    <string name="AddProxyTelegram">MTProto プロキシを追加</string>
     <string name="RetestPing">すべてのサーバーの ping を再テストする</string>
     <string name="ExportStickers">ステッカーをエクスポート</string>
     <string name="ImportStickersX">ファイルからステッカーをインポート</string>
@@ -208,7 +205,6 @@
     <string name="ImportedProxies">インポートされたプロキシサーバー:</string>
     <string name="DeleteAllServer">すべてのサーバーを削除</string>
     <string name="DeleteUnavailableServer">使用できないサーバーを削除する</string>
-    <string name="ImportProxyFromClipboard">クリップボードからインポート</string>
     <string name="BrokenLink">不明/壊れたリンク</string>
     <string name="ShareQRCode">QR コード</string>
     <string name="ScanQRCode">QR コードをスキャン</string>
