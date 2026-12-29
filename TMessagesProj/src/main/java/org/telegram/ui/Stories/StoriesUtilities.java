@@ -627,7 +627,14 @@ public class StoriesUtilities {
         if (params.lastProgressAdvance == 0 || SystemClock.uptimeMillis() - params.lastProgressAdvance >= RING_FRAME_INTERVAL_MS) {
             params.updateProgressParams();
             if (view != null) {
-                view.invalidate();
+                // Only the ring moves in this state, yet the whole row was marked dirty at this cadence for as
+                // long as an unread story stays on screen: the cell re-recorded its background, name, preview
+                // and thumbnails ~31 times a second for nothing. Damage just the box the arcs are drawn in.
+                final int ringPad = dp(8);
+                view.invalidate(
+                    (int) rectTmp.left - ringPad, (int) rectTmp.top - ringPad,
+                    (int) rectTmp.right + ringPad, (int) rectTmp.bottom + ringPad
+                );
             }
         }
 
