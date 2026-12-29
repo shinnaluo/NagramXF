@@ -1,68 +1,35 @@
 # Fakegram
 
-Private lightweight fork of Nagram XF (kept for personal use).
+自用的轻量 Telegram Android 客户端，fork 自 [NagramXF](https://github.com/shinnaluo/NagramXF)（NagramX + exteraGram / AyuGram 特性），基线上游 Telegram 13.4.7。只为自己用，不发布、不推广。
 
-A fork of [Nagram X](https://github.com/risin42/NagramX) with additional features.
-Includes most features from exteraGram and AyuGram.
+- 包名 `fork.risin42.nagramx`，只打 `arm64-v8a`，`minSdk 27` / `targetSdk 36`
+- 分支 `nxf-neko-interaction`，签名使用本机固定 keystore（不在仓库内）
 
-## Sponsor
+## 保留的功能
 
-* [Sponsor NagramXF (Afdian / Crypto)](https://nagramxf.com/donate)
+Stories、语音消息、下载与缓存（含可读文件命名）、会话内关键词过滤、消息列表左右滑切分组、会话列表分组标签（默认开）、深色主题。
 
-## Download
+## 相对上游去掉的功能
 
-* [Telegram Channel](https://t.me/NagramXF)
-* [Telegram Beta Channel](https://t.me/NagramXFBetaAPKs)
-* [GitHub Releases](https://github.com/Keeperorowner/NagramXF/releases)
+支付 / 钱包 / 礼物 / TON / 3D 星标 / Paint / mlkit / firebase / Chromecast / 通话入口 / 应用内代理 / 飘雪动效 / 标题居中 / AI 聊天入口 / 锁定码设置页 / 发送消息 Pangu 化 / 亮色主题。proguard 保持 `-dontoptimize`，不启用 R8。
 
-## Compilation Guide
+## 额外做的事
 
-1. Clone the repository with its submodules:
+在保持上述取舍的前提下做流畅度、功耗、体积的长期优化，并对照同类第三方客户端（Nekogram、NekoX、Telegram 官方）核查做法：
 
-    ```bash
-    git clone --recursive --shallow-submodules https://github.com/Keeperorowner/NagramXF.git NagramXF
-    ```
+- 优化与对标结论：`benchmark_notes.md`
+- 逐轮改动记录：`jank_1227.log`
 
-    If you already cloned the repository without submodules, run:
+## 本机构建
 
-    ```bash
-    git submodule update --init --recursive --depth=1
-    ```
+需要 JDK 21、Android SDK（platform 36 / build-tools 36.0.0）、NDK 27.0.12077973，子模块用 `git submodule update --init --recursive --depth=1` 拉全：
 
-2. Obtain API credentials (`TELEGRAM_APP_ID` and `TELEGRAM_APP_HASH`) from [Telegram Developer Portal](https://my.telegram.org/auth). Create `local.properties` in the project root with:
+```bash
+gradle :TMessagesProj:assembleNormalStaging
+```
 
-   ```properties
-   TELEGRAM_APP_ID=<your_telegram_app_id>
-   TELEGRAM_APP_HASH=<your_telegram_app_hash>
-   ```
+`local.properties` 里自备 `TELEGRAM_APP_ID` / `TELEGRAM_APP_HASH` 与签名口令（`KEYSTORE_PASS` / `ALIAS_NAME` / `ALIAS_PASS`），不要提交。
 
-3. For APK signing: Replace `release.keystore` with your keystore and add signing configuration to `local.properties`:
+## 署名
 
-   ```properties
-   KEYSTORE_PASS=<your_keystore_password>
-   ALIAS_NAME=<your_alias_name>
-   ALIAS_PASS=<your_alias_password>
-   ```
-
-4. For FCM support: Replace `TMessagesProj/google-services.json` with your own configuration file.
-
-5. Replace project-specific metadata:
-
-    - Set your Google Maps API key in the `com.google.android.maps.v2.API_KEY` meta-data entry in `TMessagesProj/src/main/AndroidManifest.xml`.
-    - Set `BaseRemoteHelper.CHANNEL_METADATA_ID` in `TMessagesProj/src/main/java/tw/nekomimi/nekogram/helpers/remote/BaseRemoteHelper.java` to your metadata channel's numeric ID, without the `-100` prefix.
-
-6. Open the project in Android Studio to start building.
-
-## Notice
-
-This project reverse-engineered and uses some code from closed-source projects.
-
-For the functionality obtained through reverse engineering in this section, I listed the original developers as the contributors.
-
-## Acknowledgments
-
-- [NagramX](https://github.com/risin42/NagramX)
-- [AyuGram](https://github.com/AyuGram/AyuGram4A)
-- [Cherrygram](https://github.com/arsLan4k1390/Cherrygram)
-- [exteraGram](https://github.com/exteraSquad/exteraGram)
-- [OctoGram](https://github.com/OctoGramApp/OctoGram)
+基于 [Telegram Android](https://github.com/TelegramMessenger/Telegram-Android)（GPL v3）、[NagramX](https://github.com/risin42/NagramX)、[NagramXF](https://github.com/shinnaluo/NagramXF)，并沿用 [AyuGram](https://github.com/AyuGram/AyuGram4A)、[exteraGram](https://github.com/exteraSquad/exteraGram)、[Cherrygram](https://github.com/arsLan4k1390/Cherrygram)、[OctoGram](https://github.com/OctoGramApp/OctoGram) 的部分代码，原作者署名保留。许可证随上游 GPL v3。
