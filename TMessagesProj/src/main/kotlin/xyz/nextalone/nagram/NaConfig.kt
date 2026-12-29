@@ -1271,12 +1271,6 @@ object NaConfig {
             ConfigItem.configTypeBool,
             true
         )
-    val drawerItemCalls =
-        addConfig(
-            "DrawerItemCalls",
-            ConfigItem.configTypeBool,
-            true
-        )
     val drawerItemRecentChats =
         addConfig(
             "DrawerItemRecentChats",
