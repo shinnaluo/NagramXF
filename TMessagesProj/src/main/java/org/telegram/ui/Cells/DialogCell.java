@@ -151,6 +151,7 @@ import java.util.Stack;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.filters.AyuFilter;
+import tw.nekomimi.nekogram.helpers.JoinNoticeHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.utils.AndroidUtil;
 import xyz.nextalone.nagram.NaConfig;
@@ -513,6 +514,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
     private boolean hasUnmutedCommunityDialogs = false;
     private MessageObject message;
     private boolean isForum;
+    /**
+     * Newest preview text the local filters actually let through, keyed by dialog id and account.
+     * Messages dropped by the keyword filter or by the join-notice filter must not show up in the
+     * chat list preview, so that cached line is shown instead (blank when nothing visible is known).
+     */
+    private static final LongSparseArray<CharSequence> lastVisiblePreviewText = new LongSparseArray<>();
     private ArrayList<MessageObject> groupMessages;
     private boolean clearingDialog;
     private CharSequence lastMessageString;
@@ -1442,6 +1449,13 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             message.updateTranslation();
         }
         CharSequence msgText = message != null ? message.messageText : null;
+        final boolean previewHidden = isPreviewHiddenByLocalFilters();
+        if (previewHidden) {
+            final CharSequence cachedPreview = lastVisiblePreviewText.get(previewCacheKey());
+            msgText = cachedPreview != null ? cachedPreview : "";
+        } else if (message != null && !TextUtils.isEmpty(msgText)) {
+            lastVisiblePreviewText.put(previewCacheKey(), msgText);
+        }
         if (msgText instanceof Spannable) {
             Spannable sp = new SpannableStringBuilder(msgText);
             for (Object span : sp.getSpans(0, sp.length(), URLSpanNoUnderlineBold.class))
@@ -1880,7 +1894,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         } else if (!useForceThreeLines && !SharedConfig.useThreeLinesLayout && currentDialogFolderId != 0) {
                             checkMessage = false;
                             messageString = formatArchivedDialogNames();
-                        } else if (message.messageOwner instanceof TLRPC.TL_messageService && (!MessageObject.isTopicActionMessage(message) || message.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate)) {
+                        } else if (message.messageOwner instanceof TLRPC.TL_messageService && (!MessageObject.isTopicActionMessage(message) || message.messageOwner.action instanceof TLRPC.TL_messageActionTopicCreate) && !previewHidden) {
                             if (message.messageOwner.action instanceof TLRPC.TL_messageActionPhoneCall) {
                                 final TLRPC.TL_messageActionPhoneCall actionPhoneCall = (TLRPC.TL_messageActionPhoneCall) message.messageOwner.action;
                                 if (message.isOutOwner()) {
@@ -6264,7 +6278,26 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
         }
     }
 
+    private boolean isPreviewHiddenByLocalFilters() {
+        if (message == null || message.messageOwner == null) {
+            return false;
+        }
+        if (JoinNoticeHelper.shouldHide(message)) {
+            return true;
+        }
+        return AyuFilter.shouldHideFilteredMessage(message, null);
+    }
+
+    private long previewCacheKey() {
+        return message.getDialogId() * 8 + Math.max(currentAccount, 0);
+    }
+
     public SpannableStringBuilder getMessageStringFormatted(int messageFormatType, String restrictionReason, CharSequence messageNameString, boolean applyThumbs) {
+        if (isPreviewHiddenByLocalFilters()) {
+            // the newest message is filtered out, so the preview falls back to the last visible one
+            final CharSequence cachedPreview = lastVisiblePreviewText.get(previewCacheKey());
+            return new SpannableStringBuilder(cachedPreview != null ? cachedPreview : "");
+        }
         SpannableStringBuilder stringBuilder;
         MessageObject captionMessage = getCaptionMessage();
         CharSequence msgText = message != null ? message.messageText : null;
