@@ -964,8 +964,13 @@ public class FileLoader extends BaseController {
                     String readableName = null;
                     if (explicitDownload && !isStory && parentObject instanceof MessageObject) {
                         final MessageObject parentMessage = (MessageObject) parentObject;
-                        final boolean fileLike = !parentMessage.isPhoto() && (parentMessage.isVideo() || parentMessage.isDocument() || parentMessage.isGif())
-                                && !parentMessage.isAnyKindOfSticker() && !parentMessage.isVoice() && !parentMessage.isRoundVideo() && !parentMessage.isMusic();
+                        // nxf: photos used to be excluded here, but the public-storage branch below moves every
+                        // downloaded photo into Telegram Images anyway, so a picture the user downloaded by hand
+                        // landed there under its internal "<dc>_<volume>_<local>.jpg" name and never got renamed.
+                        // A photo carries no document, so its readable name is the caption / chat name + ".jpg"
+                        // (see MediaController.getStorageSaveName's extensionForSave fallback).
+                        final boolean fileLike = !parentMessage.isAnyKindOfSticker() && !parentMessage.isVoice() && !parentMessage.isRoundVideo() && !parentMessage.isMusic()
+                                && (parentMessage.isPhoto() || parentMessage.isVideo() || parentMessage.isDocument() || parentMessage.isGif());
                         if (fileLike) {
                             final String candidateName = MediaController.getStorageSaveName(parentMessage);
                             if (!TextUtils.isEmpty(candidateName) && !MediaController.isCacheLikeName(candidateName)) {
