@@ -106,23 +106,6 @@ public class StoriesUtilities {
         drawAvatarWithStory(dialogId, canvas, avatarImage, UserConfig.getInstance(UserConfig.selectedAccount).getClientUserId() != dialogId && hasStories, params);
     }
 
-    static boolean scheduled = false;
-    static int debugState = 0;
-    static Runnable debugRunnable = new Runnable() {
-        @Override
-        public void run() {
-            debugState = Math.abs(Utilities.random.nextInt() % 3);
-            if (debugState == STATE_READ) {
-                debugState = STATE_HAS_UNREAD;
-            } else {
-                debugState = STATE_READ;
-            }
-            NotificationCenter.getInstance(UserConfig.selectedAccount).postNotificationName(NotificationCenter.updateInterfaces, 0);
-            AndroidUtilities.runOnUIThread(debugRunnable, 1000);
-            LaunchActivity.getLastFragment().getFragmentView();
-        }
-    };
-
     public static void drawAvatarWithStory(long dialogId, Canvas canvas, ImageReceiver avatarImage, boolean hasStories, AvatarStoryParams params) {
         StoriesController storiesController = MessagesController.getInstance(UserConfig.selectedAccount).getStoriesController();
         boolean animated = params.animate;

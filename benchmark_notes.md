@@ -37,3 +37,22 @@
 1. 可读命名能力是我方相对官方与 Nekogram 的**独有强项**，不是差距；下载改名方向后续只按用户反馈自查，不再排对标轮。
 2. `onDownloadComplete` 门控差异属等价取舍，不落地；但记下：将来若有人把它改成官方写法，必须同时确认「显式下载 join 预加载、受保护媒体」两条路径仍会标记完成（这正是我方注释记录的坑）。
 3. 我方 `FileLoader.java` 与上游只差 233 行，其中约 110 行是改名块，跟进上游时按块合并而不是整文件覆盖。
+
+## 第 58 轮：会话列表滚动/绑定路径逐项对标（官方 master + Nekogram main）
+
+取数：`https://gh-proxy.com/https://raw.githubusercontent.com/...`（本轮 github.com 与 raw.githubusercontent.com 直连仍不通，gh-proxy 可通）。对照文件：官方 `TelegramMessenger/Telegram-Android` master 的 `DialogsActivity.java`（14,656 行）、`Adapters/DialogsAdapter.java`（1,898 行）、`Cells/DialogCell.java`（6,623 行）；Nekogram `Nekogram/Nekogram` main 的同名文件（14,798 / 1,900 / 6,685 行）；我方对应 15,860 / 1,930 / 6,913 行。
+
+| 对照项 | 对方做法与证据（仓库:文件:行） | 本项目现状 | 差距 | 是否落地 |
+|---|---|---|---|---|
+| 会话列表 diff 的空结果快路径 | 官方 `Adapters/DialogsAdapter.java:552-620` `updateList` 每次都以 `new ArrayList<>` 拷两份列表 + `updateItemList()` + `DiffUtil.calculateDiff`（Myers），`areContentsTheSame` 只比 `viewType`；Nekogram 同（与官方 19 hunk 全为 import/功能，无 diff 逻辑差异） | 我方 `Adapters/DialogsAdapter.java:564-575` + `:628-647`：`isSameLayout` 先做 O(n) 扫描（ids/顺序/viewType 全同即直接 `return`，不跑 Myers） | 我方领先（未读/日期/末条消息这类「id 不变」更新在对方每次都要付一次 Myers 与两份列表分配） | 不落地对方写法 |
+| 滚动/惯性中暂缓 diff 分发 | 官方 `DialogsActivity.java` 全文 grep `getScrollState()`、`isFlinging`、`SCROLL_STATE_IDLE` 均 0 命中：`notifyDialogsUpdated` 直接 `updateList` + `dispatchUpdatesTo` | 我方 `DialogsActivity.java:527-533`（列表非 IDLE 时挂 `updateListWhenIdle = true`，settle 后由 `onScrollStateChanged` 补跑）、`:465-473`（36ms 内落手势就放弃本次 diff，改走 `updateDialogsOnNextDraw`） | 我方领先 | 不落地 |
+| fling 期毛玻璃冻结 | 官方 `DialogsActivity.java` 无 fling 门控：`iBlur3SourceGlassFrosted` 只在 `!chatBlurEnabled() || 源为空` 时跳过，列表在惯性滚动时每帧重截图重模糊 | 我方 `DialogsActivity.java:1127-1167`：`isFlingingWithGlassFrozen()` 在 fling 期间冻结截图、settle 后恢复（`:520-536` 的 IDLE 回调 invalidate） | 我方领先（自定义能力，对方没有对应实现可抄） | 不落地 |
+| 会话头像 TTL 圆点的取色 | 官方 `Cells/DialogCell.java:5165-5166`：`timerPaint.setColor(AndroidUtilities.getDominantColor(avatarImage.getBitmap()))`，位置在 onDraw 的 TTL 绘制段，每帧都会重算主导色（该函数内部要缩图并逐像素采样） | 我方 `Cells/DialogCell.java:5419-5427`：按 bitmap 身份缓存 `timerDominantBitmap` / `timerDominantColor`，同一头像只算一次 | 我方领先（对方正是我们第 56 轮排查时定性为「每帧取色」的那类写法） | 不落地 |
+| RecyclerView 基本设置与编辑态动画器切换 | 官方 `DialogsActivity.java:480` / `:489`，Nekogram `:490` / `:499`：进编辑态 `setItemAnimator(dialogsItemAnimator)`、退出 `setItemAnimator(null)`；三方均未用 `setItemViewCacheSize` / `setHasFixedSize` / `setHasStableIds` | 我方 `DialogsActivity.java:520` / `:536` 同构；`DialogsAdapter.java:166` 只有一行注释掉的 `setHasStableIds(true)` | 无差距 | 不落地 |
+| 会话列表媒体预览开关 | Nekogram `Cells/DialogCell.java:5822`：`if (message == null \|\| !NekoConfig.mediaPreview)` 时才走纯文本预览分支 | 我方 `Cells/DialogCell.java:6040`：`if (!NekoConfig.mediaPreview.Bool())`，同能力、默认同样开启 | 无差距（此前担心对方有而我们缺，实测两边都有） | 不落地 |
+
+## 第 58 轮结论（可执行）
+
+1. **会话列表这条轴对方已没有可抄项**：diff 快路径、滚动中挂起下发、fling 期冻结毛玻璃、TTL 圆点取色缓存四项我方都领先，动画器设置与预览开关两项同构。后续对标轮不再把会话列表当主攻方向，避免重复核查。
+2. 对方在这条轴上唯一「更重」的地方是 Nekogram 的每 bind 额外成本：`AvatarSpan` 每行构造与 `setDialogId`（`DialogCell.java:216-217`、`:787-788`、`:1874`、`:3060-3073`）以及 `MessageFilterHelper.checkBlockedEntities` 参与 `addTextStyleRuns`（`:1980`、`:6116`），属功能带来的开销，**不引入**。
+3. 下一步对标轴改为两条尚未比过的线：①消息列表 `ChatMessageCell` 的 bind 与复用（含 `updateText`、`onMeasure` 缓存）；②设置页组织与默认值（重点看对方把哪些性能相关开关默认关掉）。卡顿轮在此之前先补一次真机 `dumpsys gfxinfo` / `Profile GPU` 采样，因为代码侧已查不出对方领先项，需要真实帧数据定位下一处热点。
