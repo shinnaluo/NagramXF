@@ -148,6 +148,7 @@ import java.util.stream.Collectors;
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.filters.AyuFilter;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
+import tw.nekomimi.nekogram.helpers.JoinNoticeHelper;
 import tw.nekomimi.nekogram.helpers.LocalNameHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.utils.AlertUtil;
@@ -21056,6 +21057,46 @@ public class MessagesController extends BaseController implements NotificationCe
         return false;
     }
 
+    /**
+     * True when every message of a batch is dropped from the chat by one of the local filters: the
+     * keyword filter or the join-notice filter. Such a batch holds nothing the user could open, so it
+     * must not leave an unread badge behind.
+     */
+    private boolean isEntirelyHiddenByLocalFilters(ArrayList<MessageObject> messages) {
+        if (messages == null || messages.isEmpty()) {
+            return false;
+        }
+        final boolean hideJoin = JoinNoticeHelper.isEnabled();
+        final boolean hideFiltered = AyuFilter.shouldHideFilteredMessages();
+        final boolean hideIgnored = hideFiltered && AyuFilter.shouldHideIgnoredBlockedMessages();
+        if (!hideJoin && !hideFiltered) {
+            return false;
+        }
+        for (int a = 0, n = messages.size(); a < n; a++) {
+            final MessageObject message = messages.get(a);
+            if (message == null || message.messageOwner == null || message.isOut()) {
+                return false;
+            }
+            if (hideJoin && JoinNoticeHelper.shouldHide(message)) {
+                continue;
+            }
+            if (hideFiltered) {
+                final long dialogId = message.getDialogId();
+                if (hideIgnored && DialogObject.isChatDialog(dialogId)) {
+                    final TLRPC.Chat chat = getChat(-dialogId);
+                    if (chat != null && chat.megagroup && AyuFilter.isIgnoredBlockedMessage(message)) {
+                        continue;
+                    }
+                }
+                if (AyuFilter.shouldHideFilteredMessage(message, null)) {
+                    continue;
+                }
+            }
+            return false;
+        }
+        return true;
+    }
+
     public boolean updateInterfaceWithMessages(long dialogId, ArrayList<MessageObject> messages, int mode) {
         if (messages == null || messages.isEmpty()) {
             return false;
@@ -21132,6 +21173,8 @@ public class MessagesController extends BaseController implements NotificationCe
             return false;
         }
         TLRPC.TL_dialog dialog = (TLRPC.TL_dialog) dialogs_dict.get(dialogId);
+        final int unreadBefore = dialog != null ? dialog.unread_count : pendingUnreadCounter.get(dialogId, 0);
+        final boolean onlyHiddenMessages = unreadBefore == 0 && lastMessage.getId() > 0 && isEntirelyHiddenByLocalFilters(messages);
         if (lastMessage.messageOwner.action instanceof TLRPC.TL_messageActionChatMigrateTo) {
             if (dialog != null) {
                 allDialogs.remove(dialog);
@@ -21286,6 +21329,13 @@ public class MessagesController extends BaseController implements NotificationCe
 
         if (changed) {
             sortDialogs(null);
+        }
+
+        if (onlyHiddenMessages) {
+            // nothing in this batch can ever be shown, so there is nothing for the user to open and
+            // read: mark it read right away, otherwise the dialog keeps an unread badge that only
+            // disappears after entering and leaving the chat
+            markDialogAsRead(dialogId, lastMessage.getId(), Integer.MAX_VALUE, lastMessage.messageOwner.date, false, 0, 0, true, 0);
         }
 
         if (updateRating) {
