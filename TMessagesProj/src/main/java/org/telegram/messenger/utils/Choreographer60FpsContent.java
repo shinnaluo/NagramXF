@@ -71,6 +71,14 @@ public final class Choreographer60FpsContent implements Choreographer.FrameCallb
     /** Current tick in the repeating 60-tick cycle; also used for legacy 30fps drawables. */
     private int mCounter;
 
+    /**
+     * Whether a vsync callback is currently posted. The loop only runs while there is at
+     * least one subscriber or a pending one-shot invalidation: waking the main thread on
+     * every vsync with nothing to dispatch is pure power drain, which is exactly what the
+     * previous unconditional re-post did on every idle screen.
+     */
+    private boolean mScheduled;
+
     // ── Public interface ──────────────────────────────────────────────────────
 
     /** Callback interface, mirrors {@link Choreographer.FrameCallback}. */
@@ -86,16 +94,19 @@ public final class Choreographer60FpsContent implements Choreographer.FrameCallb
     public void postInvalidateDrawable(Drawable drawable) {
         checkMainThread();
         mDrawablesToInvalidate.add(drawable);
+        ensureRunning();
     }
 
     public void postInvalidateDrawable30fps(Drawable drawable) {
         checkMainThread();
         mDrawablesToInvalidate30fps.add(drawable);
+        ensureRunning();
     }
 
     public void postInvalidateView(View view) {
         checkMainThread();
         mViewsToInvalidate.add(view);
+        ensureRunning();
     }
 
     /**
@@ -124,6 +135,7 @@ public final class Choreographer60FpsContent implements Choreographer.FrameCallb
             group.runnableCallbacksOnce = new ReferenceList<>();
         }
         group.runnableCallbacksOnce.add(callback);
+        ensureRunning();
     }
 
 
@@ -141,6 +153,7 @@ public final class Choreographer60FpsContent implements Choreographer.FrameCallb
         fps = Math.max(1, Math.min(fps, TARGET_FPS));
         removeFrameCallback(callback); // remove from any existing group first
         getOrCreateGroup(fps).runnableCallbacks.add(callback);
+        ensureRunning();
     }
 
     /**
@@ -158,6 +171,7 @@ public final class Choreographer60FpsContent implements Choreographer.FrameCallb
         fps = Math.max(1, Math.min(fps, TARGET_FPS));
         removeFrameCallback(callback); // remove from any existing group first
         getOrCreateGroup(fps).callbacks.add(callback);
+        ensureRunning();
     }
 
     /**
@@ -210,11 +224,12 @@ public final class Choreographer60FpsContent implements Choreographer.FrameCallb
     // ── Private implementation ────────────────────────────────────────────────
 
     private Choreographer60FpsContent() {
-        mChoreographer.postFrameCallback(this);
+        // The vsync loop is started lazily by the first subscriber, see ensureRunning().
     }
 
     @Override
     public void doFrame(long frameTimeNanos) {
+        mScheduled = false;
         if (mLastVsyncNs == 0) {
             mLastVsyncNs = frameTimeNanos;
         } else {
@@ -227,7 +242,62 @@ public final class Choreographer60FpsContent implements Choreographer.FrameCallb
             }
         }
 
-        mChoreographer.postFrameCallback(this);
+        pruneEmptyGroups();
+        scheduleNext();
+    }
+
+    /**
+     * Posts the next vsync callback only when something is actually waiting for it, and
+     * drops the loop once the last subscriber goes away so an idle screen stops waking
+     * the main thread 60 times a second.
+     */
+    private void scheduleNext() {
+        if (!hasPendingWork()) {
+            mScheduled = false;
+            mLastVsyncNs = 0;
+            mAccumulatedNs = 0;
+            return;
+        }
+        if (!mScheduled) {
+            mScheduled = true;
+            mChoreographer.postFrameCallback(this);
+        }
+    }
+
+    private void ensureRunning() {
+        if (!mScheduled) {
+            mScheduled = true;
+            mChoreographer.postFrameCallback(this);
+        }
+    }
+
+    private boolean hasPendingWork() {
+        if (!mViewsToInvalidate.isEmpty()
+                || !mDrawablesToInvalidate.isEmpty()
+                || !mDrawablesToInvalidate30fps.isEmpty()) {
+            return true;
+        }
+        for (int i = 0; i < mGroups.size(); i++) {
+            CallbackGroup group = mGroups.valueAt(i);
+            if (!group.callbacks.isEmpty() || !group.runnableCallbacks.isEmpty()) {
+                return true;
+            }
+            if (group.runnableCallbacksOnce != null && !group.runnableCallbacksOnce.isEmpty()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Drops fps groups that lost their last subscriber; only called between frames. */
+    private void pruneEmptyGroups() {
+        for (int i = mGroups.size() - 1; i >= 0; i--) {
+            CallbackGroup group = mGroups.valueAt(i);
+            if (group.callbacks.isEmpty() && group.runnableCallbacks.isEmpty()
+                    && (group.runnableCallbacksOnce == null || group.runnableCallbacksOnce.isEmpty())) {
+                mGroups.removeAt(i);
+            }
+        }
     }
 
     private void dispatchFrame(long frameTimeNanos) {
