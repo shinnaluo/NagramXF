@@ -1410,10 +1410,23 @@ public class FileLoader extends BaseController {
             return null;
         }
         if (target.exists()) {
+            // nxf: a channel without captions and without file names gives every file the same name, so a
+            // name (and its "_<documentId>" variant) can already be taken by another copy of the same
+            // document. The download path probes up to 100 variants in that case (see the collision block
+            // above), but this path used to give up after a single attempt and returned null with the path
+            // database still pointing at the internal name, so the file stayed "4_1234567.mp4" forever
+            // and every later load repeated the same failed rename. Probe the same sequence instead.
             final int dot = readable.lastIndexOf('.');
             final String suffix = "_" + (document.id % 100000);
-            final String alternative = dot > 0 ? readable.substring(0, dot) + suffix + readable.substring(dot) : readable + suffix;
-            target = new File(dir, alternative);
+            final String baseName = dot > 0 ? readable.substring(0, dot) : readable;
+            final String extension = dot > 0 ? readable.substring(dot) : "";
+            String candidateName = baseName + suffix + extension;
+            int attempt = 1;
+            while (new File(dir, candidateName).exists() && attempt < 100) {
+                candidateName = baseName + suffix + "_" + attempt + extension;
+                attempt++;
+            }
+            target = new File(dir, candidateName);
             if (target.exists()) {
                 return null;
             }
