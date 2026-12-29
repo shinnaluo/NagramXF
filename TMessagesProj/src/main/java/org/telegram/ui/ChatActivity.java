@@ -18497,6 +18497,8 @@ public class ChatActivity extends BaseFragment implements
             currentReadMaxId = 0;
         }
         int maxPositiveUnreadId = Integer.MIN_VALUE;
+        // newest unread message whose placeholder is collapsed by the local message filters
+        int maxHiddenUnreadId = Integer.MIN_VALUE;
         int maxNegativeUnreadId = Integer.MAX_VALUE;
         int maxUnreadDate = Integer.MIN_VALUE;
         int recyclerChatViewHeight = (contentView.getMeasuredHeight() - (inPreviewMode || isInsideContainer || shouldHideBottomBar() ? 0 : AndroidUtilities.dp(48)) - chatListView.getTop());
@@ -18546,6 +18548,16 @@ public class ChatActivity extends BaseFragment implements
             ChatMessageCell messageCell = null;
             if (view instanceof ChatMessageCell) {
                 messageCell = (ChatMessageCell) view;
+            }
+            if (view instanceof DummyView) {
+                // a collapsed placeholder for a message kept out of the layout by the keyword filter or by
+                // the join-notice filter: it has no readable content, so it can never be walked as a
+                // visible unread message, and it is collected separately for the read boundary below
+                final MessageObject hiddenMessageObject = ((DummyView) view).getMessageObject();
+                if (hiddenMessageObject != null && hiddenMessageObject.getId() > 0 && !hiddenMessageObject.isOut()
+                        && hiddenMessageObject.isUnread() && hiddenMessageObject.getId() > maxHiddenUnreadId) {
+                    maxHiddenUnreadId = hiddenMessageObject.getId();
+                }
             }
             if (bottom <= clipTopFinal || top > clipBottomFinal) {
                 if (messageCell != null) {
@@ -19131,11 +19143,16 @@ public class ChatActivity extends BaseFragment implements
         invalidateChatListViewTopPadding();
         if (!firstLoading && !paused && !inPreviewMode && (chatMode == 0 || chatMode == MODE_SUGGESTIONS) && !getMessagesController().ignoreSetOnline) {
             int scheduledRead = 0;
-            if (!isThreadChat() && forwardEndReached[0] && hiddenJoinNoticeDialogId == dialog_id && hiddenJoinNoticeMaxId > maxPositiveUnreadId) {
-                // the dropped join notices have no visible part, so the walk above can never reach them;
-                // with the list already at the bottom there is nothing left to show, so let the read
-                // request cover the newest dropped notice and clear the unread badge in one pass
-                maxPositiveUnreadId = hiddenJoinNoticeMaxId;
+            if (!isThreadChat() && forwardEndReached[0]) {
+                // messages kept out of the layout have nothing to read, so the walk above never reaches
+                // them; with the list already at the bottom there is nothing left to show, so let the
+                // read request cover them and clear the unread badge in one pass
+                if (maxHiddenUnreadId > maxPositiveUnreadId) {
+                    maxPositiveUnreadId = maxHiddenUnreadId;
+                }
+                if (hiddenJoinNoticeDialogId == dialog_id && hiddenJoinNoticeMaxId > maxPositiveUnreadId) {
+                    maxPositiveUnreadId = hiddenJoinNoticeMaxId;
+                }
             }
             if ((maxPositiveUnreadId != Integer.MIN_VALUE || maxNegativeUnreadId != Integer.MAX_VALUE)) {
                 int counterDecrement = 0;
