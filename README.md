@@ -20,6 +20,8 @@ Stories、语音消息、下载与缓存（含可读文件命名）、会话内�
 - 优化与对标结论：`benchmark_notes.md`
 - 逐轮改动记录：`jank_1227.log`
 
+未读角标不做数：被会话内关键词过滤器或“加入群组/频道”提示过滤掉的消息，不会在会话列表留下未读（整批被隐藏且原本无未读时直接标记已读），打开聊天时也不再残留角标；同时这类提示不响通知。
+
 ## 本机构建
 
 需要 JDK 21、Android SDK（platform 36 / build-tools 36.0.0）、NDK 27.0.12077973，子模块用 `git submodule update --init --recursive --depth=1` 拉全：
