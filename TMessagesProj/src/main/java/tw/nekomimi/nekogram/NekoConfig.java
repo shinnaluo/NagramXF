@@ -26,7 +26,6 @@ import java.util.HashSet;
 import java.util.Set;
 
 import tw.nekomimi.nekogram.config.ConfigItem;
-import tw.nekomimi.nekogram.helpers.CloudSettingsHelper;
 
 @SuppressLint("ApplySharedPref")
 @SuppressWarnings("unused")
@@ -311,8 +310,7 @@ public class NekoConfig {
                 }
             }
             if (!configLoaded)
-                getPreferences().registerOnSharedPreferenceChangeListener(CloudSettingsHelper.listener);
-            for (int a = 1; a <= 5; a++) {
+                for (int a = 1; a <= 5; a++) {
                 datacenterInfos.add(new DatacenterInfo(a));
             }
             configLoaded = true;
