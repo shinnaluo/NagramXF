@@ -2666,8 +2666,10 @@ public class ChatActivity extends BaseFragment implements
 
             hideFieldPanel(notify, scheduleDate, payStars, true);
             if (scheduleDate == 0) {
-                AndroidUtilities.runOnUIThread(() -> refreshReadTime(), 3000);
-                AndroidUtilities.runOnUIThread(() -> refreshReadTime(), 9000);
+                // one pending pair per burst: sending a run of messages must not stack a task per message
+                AndroidUtilities.cancelRunOnUIThread(readTimeRefresher);
+                AndroidUtilities.runOnUIThread(readTimeRefresher, 3000);
+                AndroidUtilities.runOnUIThread(readTimeRefresher, 9000);
             }
             if (chatActivityEnterView != null && chatActivityEnterView.getEmojiView() != null) {
                 chatActivityEnterView.getEmojiView().onMessageSend();
@@ -4111,6 +4113,7 @@ public class ChatActivity extends BaseFragment implements
         AndroidUtilities.cancelRunOnUIThread(addToChatsOfferEnd); // [NEWS-ADD-CHATS]
         if (channelMembershipMenu != null) channelMembershipMenu.dismissImmediately();
         TranscribeButton.stopLocal(dialog_id); // [DICTATION] on-device transcriptions of this chat's voice messages
+        AndroidUtilities.cancelRunOnUIThread(readTimeRefresher);
         getMessagesController().setSkipPeerDialogOnLoad(classGuid, false);
         super.onFragmentDestroy();
         // lite: only record the heap figure (LitePerf is off unless a lite_perf.on marker exists).
@@ -33850,6 +33853,14 @@ public class ChatActivity extends BaseFragment implements
     }
 
     Bulletin.Delegate bulletinDelegate;
+
+    // Skipped while this chat sits in the background: leaving right after sending used to still fire a
+    // network round-trip and a list rebind for a screen nobody looks at. onResume asks again anyway.
+    private final Runnable readTimeRefresher = () -> {
+        if (!paused && !isFinishing()) {
+            refreshReadTime();
+        }
+    };
 
     // Asks for the exact read date of our newest outgoing message in a private chat, so its bubble
     // can print read time. Groups and channels are skipped: messages.getOutboxReadDate only answers
