@@ -279,6 +279,7 @@ import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.NekoXConfig;
 import tw.nekomimi.nekogram.filters.AyuFilter;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
+import tw.nekomimi.nekogram.helpers.ReadTimeHelper;
 import tw.nekomimi.nekogram.helpers.TimeStringHelper;
 import com.radolyn.ayugram.utils.AyuMessageUtils;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
@@ -16291,7 +16292,7 @@ public class ChatMessageCell extends BaseCell implements SeekBar.SeekBarDelegate
         } else if (bookmarked) {
             return TimeStringHelper.createBookmarkedString(current, senderNameColor);
         }
-        return timeString(current, message, false, editDate);
+        return ReadTimeHelper.appendReadTime(current, timeString(current, message, false, editDate));
     }
 
     /** Timestamp and counters in pixels, before bubble padding and outgoing ticks, for a single message. */

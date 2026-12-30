@@ -109,4 +109,7 @@
     <string name="VideoPlayerDecoderPreferSW">Prefer SW</string>
     <string name="VideoPlayerDecoderHardware">HW Only</string>
     <string name="VideoPlayerDecoderPreferHW">Prefer HW</string>
+    <string name="ShowReadTime">Show read time</string>
+    <string name="ShowReadTimeNotice">Only for private chats; nothing is shown when the peer hides read receipts</string>
+    <string name="ReadAtFormatted">read %1$s</string>
 </resources>

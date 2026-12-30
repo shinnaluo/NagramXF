@@ -156,6 +156,8 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     private final AbstractConfigCell hideShareButtonInChannelRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getHideShareButtonInChannel()));
     private final AbstractConfigCell groupedMessageMenuRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getGroupedMessageMenu(), getString(R.string.GroupedMessageMenuNotice)));
     private final AbstractConfigCell showMessageIDRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowMessageID()));
+    // Neko: print the exact read time of the peer next to the timestamp of our newest message
+    private final AbstractConfigCell showReadTimeRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.showReadTime, getString(R.string.ShowReadTimeNotice)));
     private final AbstractConfigCell regexFiltersMatchSenderRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.regexFiltersMatchSender, getString(R.string.RegexFiltersMatchSenderNotice)));
     // Neko: optional text glued in front of / behind every outgoing text message
     private final AbstractConfigCell messageTextPrefixRow = cellGroup.appendCell(new ConfigCellTextInput(null, NekoConfig.messageTextPrefix, getString(R.string.MessageTextPrefixHint), null));

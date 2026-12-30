@@ -434,6 +434,7 @@ import tw.nekomimi.nekogram.filters.RegexFilterEditActivity;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import com.radolyn.ayugram.AyuForward;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
+import tw.nekomimi.nekogram.helpers.ReadTimeHelper;
 import tw.nekomimi.nekogram.helpers.JoinNoticeHelper;
 import tw.nekomimi.nekogram.helpers.TranscribeHelper;
 import tw.nekomimi.nekogram.helpers.remote.EmojiHelper;
@@ -2664,6 +2665,10 @@ public class ChatActivity extends BaseFragment implements
             }
 
             hideFieldPanel(notify, scheduleDate, payStars, true);
+            if (scheduleDate == 0) {
+                AndroidUtilities.runOnUIThread(() -> refreshReadTime(), 3000);
+                AndroidUtilities.runOnUIThread(() -> refreshReadTime(), 9000);
+            }
             if (chatActivityEnterView != null && chatActivityEnterView.getEmojiView() != null) {
                 chatActivityEnterView.getEmojiView().onMessageSend();
             }
@@ -33846,11 +33851,36 @@ public class ChatActivity extends BaseFragment implements
 
     Bulletin.Delegate bulletinDelegate;
 
+    // Asks for the exact read date of our newest outgoing message in a private chat, so its bubble
+    // can print read time. Groups and channels are skipped: messages.getOutboxReadDate only answers
+    // for private chats, and a peer who hides read receipts just returns an error.
+    private void refreshReadTime() {
+        if (!NekoConfig.showReadTime.Bool() || dialog_id <= 0 || messages == null || messages.isEmpty()) {
+            return;
+        }
+        for (int i = messages.size() - 1; i >= 0 && i >= messages.size() - 60; i--) {
+            MessageObject message = messages.get(i);
+            if (message == null || message.messageOwner == null) {
+                continue;
+            }
+            if (message.scheduled || message.getId() == 0 || !message.isOutOwner()) {
+                continue;
+            }
+            ReadTimeHelper.request(currentAccount, dialog_id, message.getId(), () -> {
+                if (chatListView != null) {
+                    chatListView.invalidateViews();
+                }
+            });
+            return;
+        }
+    }
+
     @Override
     public void onResume() {
         super.onResume();
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
+        refreshReadTime();
         syncRecentDialogsSidebar(false);
         if (wasPaused && currentUser != null && currentUser.bot && chatMode == MODE_DEFAULT) {
             getMessagesController().reloadFullUserIfOutdated(currentUser, classGuid, 5000);

@@ -79,6 +79,8 @@ public class NekoConfig {
     public static ConfigItem messageTextPrefix = addConfig("MessageTextPrefix", configTypeString, "");
     public static ConfigItem messageTextSuffix = addConfig("MessageTextSuffix", configTypeString, "");
     public static ConfigItem showSeconds = addConfig("showSeconds", configTypeBool, false);
+    // show "read 12:41" next to the timestamp of our newest message in private chats
+    public static ConfigItem showReadTime = addConfig("ShowReadTime", configTypeBool, false);
 
     // From NekoConfig
     public static ConfigItem useIPv6 = addConfig("IPv6", configTypeBool, false);
