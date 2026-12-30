@@ -39,7 +39,7 @@ subprojects {
                 }
 
                 defaultConfig {
-                    minSdk = 27
+                    minSdk = 30
                     targetSdk = 36
                 }
 
