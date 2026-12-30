@@ -520,6 +520,29 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
      * chat list preview, so that cached line is shown instead (blank when nothing visible is known).
      */
     private static final LongSparseArray<CharSequence> lastVisiblePreviewText = new LongSparseArray<>();
+    // Bounded on purpose: this used to take one full message text per dialog ever bound, so browsing a
+    // few hundred chats over a session kept every latest post (pictures included as spans and emoji
+    // drawables) reachable from a static map, and only an app restart gave the heap back.
+    private static final int PREVIEW_CACHE_MAX_ENTRIES = 256;
+    // A row prints at most two lines of it, so keeping the whole post is pure retained memory.
+    private static final int PREVIEW_CACHE_MAX_LENGTH = 200;
+
+    private void putVisiblePreview(CharSequence text) {
+        if (text == null || TextUtils.isEmpty(text)) {
+            return;
+        }
+        final long key = previewCacheKey();
+        final CharSequence cached = lastVisiblePreviewText.get(key);
+        if (cached == text) {
+            return;
+        }
+        final CharSequence value = text.length() > PREVIEW_CACHE_MAX_LENGTH
+                ? new SpannableStringBuilder(text, 0, PREVIEW_CACHE_MAX_LENGTH) : text;
+        if (cached == null && lastVisiblePreviewText.size() >= PREVIEW_CACHE_MAX_ENTRIES) {
+            lastVisiblePreviewText.removeAt(0); // keys are sorted, so this drops the oldest dialog id
+        }
+        lastVisiblePreviewText.put(key, value);
+    }
     private ArrayList<MessageObject> groupMessages;
     private boolean clearingDialog;
     private CharSequence lastMessageString;
@@ -1454,7 +1477,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             final CharSequence cachedPreview = lastVisiblePreviewText.get(previewCacheKey());
             msgText = cachedPreview != null ? cachedPreview : "";
         } else if (message != null && !TextUtils.isEmpty(msgText)) {
-            lastVisiblePreviewText.put(previewCacheKey(), msgText);
+            putVisiblePreview(msgText);
         }
         if (msgText instanceof Spannable) {
             Spannable sp = new SpannableStringBuilder(msgText);
