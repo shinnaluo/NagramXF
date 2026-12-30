@@ -33877,9 +33877,28 @@ public class ChatActivity extends BaseFragment implements
             if (message.scheduled || message.getId() == 0 || !message.isOutOwner()) {
                 continue;
             }
-            ReadTimeHelper.request(currentAccount, dialog_id, message.getId(), () -> {
-                if (chatListView != null) {
-                    chatListView.invalidateViews();
+            // Rebind just the bubble that prints this read time. invalidateViews() only walks the children
+            // with updateColors() + invalidate(), which never rebuilds the time layout, so the date used to
+            // wait for the next real rebind; a whole-list rebind instead would rebuild every visible cell.
+            final int readTimeMessageId = message.getId();
+            ReadTimeHelper.request(currentAccount, dialog_id, readTimeMessageId, () -> {
+                if (chatListView == null) {
+                    return;
+                }
+                for (int c = 0, n = chatListView.getChildCount(); c < n; c++) {
+                    final View child = chatListView.getChildAt(c);
+                    if (!(child instanceof ChatMessageCell)) {
+                        continue;
+                    }
+                    final MessageObject cellMessage = ((ChatMessageCell) child).getMessageObject();
+                    if (cellMessage == null || cellMessage.getId() != readTimeMessageId) {
+                        continue;
+                    }
+                    final int position = chatListView.getChildAdapterPosition(child);
+                    if (position != RecyclerView.NO_POSITION) {
+                        chatListView.getAdapter().notifyItemChanged(position);
+                    }
+                    break;
                 }
             });
             return;
