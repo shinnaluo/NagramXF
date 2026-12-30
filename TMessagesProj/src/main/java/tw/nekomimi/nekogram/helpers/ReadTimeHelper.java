@@ -56,6 +56,12 @@ public class ReadTimeHelper {
         if (dialogId <= 0 || msgId == 0) {
             return;
         }
+        // Resolve the peer first: recording a timestamp before that would block the retry for a whole
+        // TTL window just because the dialog was not cached yet.
+        final TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
+        if (peer == null) {
+            return;
+        }
         final long id = key(dialogId, msgId);
         synchronized (dates) {
             final Long last = requested.get(id);
@@ -70,10 +76,6 @@ public class ReadTimeHelper {
             }
             requested.put(id, System.currentTimeMillis());
         }
-        final TLRPC.InputPeer peer = MessagesController.getInstance(account).getInputPeer(dialogId);
-        if (peer == null) {
-            return;
-        }
         TLRPC.TL_messages_getOutboxReadDate req = new TLRPC.TL_messages_getOutboxReadDate();
         req.peer = peer;
         req.msg_id = msgId;
@@ -87,6 +89,12 @@ public class ReadTimeHelper {
             }
             boolean changed;
             synchronized (dates) {
+                // bounded like the two other tables: without this the read dates of every message ever
+                // fetched stayed in memory for the whole session.
+                if (dates.size() > MAX_ENTRIES) {
+                    dates.clear();
+                    suffixes.clear(); // they are derived from the dates above, a stale one must not survive
+                }
                 final Integer old = dates.put(id, date);
                 changed = old == null || old.intValue() != date;
                 if (changed) {
