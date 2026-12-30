@@ -73,6 +73,8 @@ public class NekoConfig {
 
     // Configs
     public static ConfigItem unreadBadgeOnBackButton = addConfig("unreadBadgeOnBackButton", configTypeBool, false);
+    // send without the other side hearing a notification, like the per-chat silent switch but app-wide
+    public static ConfigItem silentSendByDefault = addConfig("SilentSendByDefault", configTypeBool, false);
     public static ConfigItem repeatConfirm = addConfig("repeatConfirm", configTypeBool, true);
     public static ConfigItem showSeconds = addConfig("showSeconds", configTypeBool, false);
 

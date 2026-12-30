@@ -176,6 +176,8 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     }}, null));
     ArrayList<ConfigCellCheckBox> premiumElementsRows = ((ConfigCellTextCheck2) premiumElementsToggleRow).getCheckBox();
     private final AbstractConfigCell unreadBadgeOnBackButton = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.unreadBadgeOnBackButton));
+    // LSP-style app-wide silent send: ported natively, no hook needed
+    private final AbstractConfigCell silentSendByDefaultRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.silentSendByDefault, getString(R.string.SilentSendByDefaultNotice)));
     private final AbstractConfigCell sendCommentAfterForwardRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.sendCommentAfterForward));
     private final AbstractConfigCell useChatAttachMediaMenuRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.useChatAttachMediaMenu, getString(R.string.UseChatAttachEnterMenuNotice)));
     private final AbstractConfigCell iOSMessageInputFieldRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.iOSMessageInputField, getString(R.string.iOSMessageInputFieldNotice)));

@@ -2594,7 +2594,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 newMsg.params.put("fwd_peer", "" + msgObj.getDialogId());
                 newMsg.params.put("fwd_drop_author", Boolean.toString(forwardFromMyName));
                 newMsg.params.put("fwd_drop_media_captions", Boolean.toString(hideCaption));
-                newMsg.silent = !notify || MessagesController.getNotificationsSettings(currentAccount).getBoolean("silent_" + peer, false);
+                newMsg.silent = !notify || NekoConfig.silentSendByDefault.Bool() || MessagesController.getNotificationsSettings(currentAccount).getBoolean("silent_" + peer, false);
                 newMsg.params.put("fwd_silent", Boolean.toString(newMsg.silent));
                 if (replyToTopMsg != null) {
                     newMsg.params.put("fwd_top_msg_id", Integer.toString(replyToTopMsg.getId()));
@@ -5190,7 +5190,7 @@ public class SendMessagesHelper extends BaseController implements NotificationCe
                 }
                 getUserConfig().saveConfig(false);
             }
-            newMsg.silent = !notify || MessagesController.getNotificationsSettings(currentAccount).getBoolean("silent_" + peer, false);
+            newMsg.silent = !notify || NekoConfig.silentSendByDefault.Bool() || MessagesController.getNotificationsSettings(currentAccount).getBoolean("silent_" + peer, false);
             if (type == 4 && params != null && params.containsKey("fwd_silent")) {
                 newMsg.silent = Boolean.parseBoolean(params.get("fwd_silent"));
             }
