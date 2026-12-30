@@ -68,6 +68,7 @@ import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
 import tw.nekomimi.nekogram.helpers.SettingsSearchResult;
+import tw.nekomimi.nekogram.ui.cells.HeaderCell;
 import tw.nekomimi.nekogram.utils.AlertUtil;
 
 public class NekoSettingsActivity extends BaseNekoSettingsActivity {
@@ -94,25 +95,45 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
 
     private int aboutRow;
 
+    // Section dividers and headers of the regrouped root page: the two most used pages stay on top,
+    // everything else is grouped and ordered the way it is actually used here.
+    private int commonEndRow;
+    private int headerAppearanceRow;
+    private int appearanceEndRow;
+    private int headerToolsRow;
+    private int toolsEndRow;
+    private int headerSyncRow;
+    private int headerAdvancedRow;
+
     @Override
     protected void updateRows() {
         super.updateRows();
 
-        generalRow = addRow();
-        appearanceRow = addRow();
-        ayuMomentsRow = addRow();
-        translatorRow = addRow();
         chatRow = addRow();
+        generalRow = addRow();
+        commonEndRow = addRow();
+
+        headerAppearanceRow = addRow();
+        appearanceRow = addRow();
+        appearanceEndRow = addRow();
+
+        headerToolsRow = addRow();
+        translatorRow = addRow();
+        ayuMomentsRow = addRow();
+        toolsEndRow = addRow();
+
+        headerSyncRow = addRow();
+        cloudSyncRow = addRow();
+        cloudSyncEndRow = addRow();
+
+        headerAdvancedRow = addRow();
+        experimentRow = addRow();
         if (PluginsController.isPluginEngineSupported()) {
             pluginsRow = addRow();
         } else {
             pluginsRow = -1;
         }
-        experimentRow = addRow();
         categoriesEndRow = addRow();
-
-        cloudSyncRow = addRow();
-        cloudSyncEndRow = addRow();
 
         aboutRow = addRow();
     }
@@ -420,6 +441,19 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
                     holder.itemView.setBackground(Theme.getThemedDrawable(mContext, R.drawable.greydivider, Theme.key_windowBackgroundGrayShadow));
                     break;
                 }
+                case TYPE_HEADER: {
+                    HeaderCell headerCell = (HeaderCell) holder.itemView;
+                    if (position == headerAppearanceRow) {
+                        headerCell.setText(getString(R.string.Appearance));
+                    } else if (position == headerToolsRow) {
+                        headerCell.setText(getString(R.string.SettingsGroupTools));
+                    } else if (position == headerSyncRow) {
+                        headerCell.setText(getString(R.string.SettingsGroupSync));
+                    } else if (position == headerAdvancedRow) {
+                        headerCell.setText(getString(R.string.SettingsGroupAdvanced));
+                    }
+                    break;
+                }
                 case TYPE_TEXT: {
                     TextCell textCell = (TextCell) holder.itemView;
                     if (position == chatRow) {
@@ -449,8 +483,11 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
 
         @Override
         public int getItemViewType(int position) {
-            if (position == categoriesEndRow || position == cloudSyncEndRow) {
+            if (position == commonEndRow || position == appearanceEndRow || position == toolsEndRow ||
+                    position == cloudSyncEndRow || position == categoriesEndRow) {
                 return TYPE_SHADOW;
+            } else if (position == headerAppearanceRow || position == headerToolsRow || position == headerSyncRow || position == headerAdvancedRow) {
+                return TYPE_HEADER;
             } else if (position == chatRow || position == generalRow || position == appearanceRow || position == ayuMomentsRow || position == pluginsRow || position == experimentRow || position == cloudSyncRow || position == translatorRow || position == aboutRow) {
                 return TYPE_TEXT;
             }

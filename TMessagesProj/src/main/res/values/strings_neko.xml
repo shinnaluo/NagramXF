@@ -279,4 +279,7 @@
     <string name="DonateKoFi">Ko-fi</string>
     <string name="DonateInfo">Like this client? **Support development**</string>
     <string name="FolderMarkAllAsRead">Mark as Read</string>
+    <string name="SettingsGroupTools">Tools</string>
+    <string name="SettingsGroupSync">Sync &amp; storage</string>
+    <string name="SettingsGroupAdvanced">Advanced</string>
 </resources>

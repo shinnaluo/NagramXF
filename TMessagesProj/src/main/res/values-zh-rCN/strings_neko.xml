@@ -278,4 +278,7 @@
     <string name="DonateKoFi">Ko-fi</string>
     <string name="ProviderTelegramAPI">Telegram API</string>
     <string name="FolderMarkAllAsRead">标记已读</string>
+    <string name="SettingsGroupTools">工具</string>
+    <string name="SettingsGroupSync">同步与存储</string>
+    <string name="SettingsGroupAdvanced">高级</string>
 </resources>
