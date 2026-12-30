@@ -2665,8 +2665,10 @@ public class ChatActivity extends BaseFragment implements
             }
 
             hideFieldPanel(notify, scheduleDate, payStars, true);
-            if (scheduleDate == 0) {
+            if (scheduleDate == 0 && NekoConfig.showReadTime.Bool()) {
                 // one pending pair per burst: sending a run of messages must not stack a task per message
+                // gated on the setting: with read time off there is nothing to refresh, and posting the pair
+                // anyway woke the UI thread twice for every single sent message
                 AndroidUtilities.cancelRunOnUIThread(readTimeRefresher);
                 AndroidUtilities.runOnUIThread(readTimeRefresher, 3000);
                 AndroidUtilities.runOnUIThread(readTimeRefresher, 9000);
