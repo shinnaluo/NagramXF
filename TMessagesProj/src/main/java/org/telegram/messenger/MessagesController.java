@@ -21174,7 +21174,11 @@ public class MessagesController extends BaseController implements NotificationCe
         }
         TLRPC.TL_dialog dialog = (TLRPC.TL_dialog) dialogs_dict.get(dialogId);
         final int unreadBefore = dialog != null ? dialog.unread_count : pendingUnreadCounter.get(dialogId, 0);
-        final boolean onlyHiddenMessages = unreadBefore == 0 && lastMessage.getId() > 0 && isEntirelyHiddenByLocalFilters(messages);
+        // the unread window of a chat is contiguous, so when the counter does not exceed the size of this
+        // (fully hidden) batch, every unread message in it is one of those hidden ones and clearing the
+        // counter takes nothing real away — a stricter "unread == 0" gate left channels that had already
+        // accumulated a few join notices stuck with the badge
+        final boolean onlyHiddenMessages = unreadBefore <= messages.size() && lastMessage.getId() > 0 && isEntirelyHiddenByLocalFilters(messages);
         if (lastMessage.messageOwner.action instanceof TLRPC.TL_messageActionChatMigrateTo) {
             if (dialog != null) {
                 allDialogs.remove(dialog);

@@ -3530,6 +3530,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO) {
                 drawPin = false;
             }
+            if (message != null && (isPreviewHiddenByLocalFilters() || message == filteredDummyMessages[currentAccount])) {
+                // the newest message never reaches the preview (keyword filter or join notice), so the
+                // unread it brought must not light up the list either
+                unreadCount = 0;
+                mentionCount = 0;
+                reactionMentionCount = 0;
+                pollVotesMentionCount = 0;
+                lastUnreadState = false;
+            }
 
             if (tags != null) {
                 final boolean tagsWereEmpty = tags.isEmpty();
