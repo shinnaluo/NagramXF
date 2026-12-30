@@ -3530,7 +3530,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             if (dialogsType == DialogsActivity.DIALOGS_TYPE_ADD_USERS_TO) {
                 drawPin = false;
             }
-            if (message != null && (isPreviewHiddenByLocalFilters() || message == filteredDummyMessages[currentAccount])) {
+            if (shouldSuppressUnreadForHiddenPreview()) {
                 // the newest message never reaches the preview (keyword filter or join notice), so the
                 // unread it brought must not light up the list either
                 unreadCount = 0;
@@ -3644,8 +3644,10 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     }
                 }
                 if (!continueUpdate) {
-                    if (message != null && lastUnreadState != message.isUnread()) {
-                        lastUnreadState = message.isUnread();
+                    final boolean suppressUnread = shouldSuppressUnreadForHiddenPreview();
+                    final boolean unreadNow = !suppressUnread && message != null && message.isUnread();
+                    if (message != null && lastUnreadState != unreadNow) {
+                        lastUnreadState = unreadNow;
                         continueUpdate = true;
                     }
                     if (isDialogCell) {
@@ -3684,6 +3686,12 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         }
                         if (ChatObject.isMonoForum(localChat)) {
                             newMentionCount = 0;
+                        }
+                        if (suppressUnread) {
+                            newCount = 0;
+                            newMentionCount = 0;
+                            newReactionCout = 0;
+                            newPollVotesCount = 0;
                         }
                         if (dialog != null && (unreadCount != newCount || markUnread != dialog.unread_mark || mentionCount != newMentionCount || reactionMentionCount != newReactionCout)) {
                             unreadCount = newCount;
@@ -6295,6 +6303,15 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
             return true;
         }
         return AyuFilter.shouldHideFilteredMessage(message, null);
+    }
+
+    /**
+     * The newest message is dropped by the local filters, so the row must not show any unread badge.
+     * Used by both the full update and the cheap checkUpdate pass, otherwise the two disagree and the
+     * badge keeps flickering between "hidden" and "unread" as interface updates arrive.
+     */
+    private boolean shouldSuppressUnreadForHiddenPreview() {
+        return message != null && (isPreviewHiddenByLocalFilters() || message == filteredDummyMessages[currentAccount]);
     }
 
     private long previewCacheKey() {
