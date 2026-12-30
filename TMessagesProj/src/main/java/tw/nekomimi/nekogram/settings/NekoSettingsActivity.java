@@ -63,7 +63,6 @@ import java.util.UUID;
 
 import tw.nekomimi.nekogram.NekoConfig;
 import tw.nekomimi.nekogram.helpers.AppRestartHelper;
-import tw.nekomimi.nekogram.helpers.CloudSettingsHelper;
 import tw.nekomimi.nekogram.helpers.PasscodeHelper;
 import tw.nekomimi.nekogram.helpers.SettingsBackupHelper;
 import tw.nekomimi.nekogram.helpers.SettingsHelper;
@@ -90,8 +89,6 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private int pluginsRow;
     private int experimentRow;
     private int categoriesEndRow;
-    private int cloudSyncRow;
-    private int cloudSyncEndRow;
 
     private int aboutRow;
 
@@ -102,8 +99,13 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
     private int appearanceEndRow;
     private int headerToolsRow;
     private int toolsEndRow;
-    private int headerSyncRow;
     private int headerAdvancedRow;
+
+    // Ghost mode already has its own page but was only reachable from the drawer; it gets a section here too,
+    // so that every Neko feature menu is reachable from this root page.
+    private int headerPrivacyRow;
+    private int ghostModeRow;
+    private int privacyEndRow;
 
     @Override
     protected void updateRows() {
@@ -113,6 +115,10 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         generalRow = addRow();
         commonEndRow = addRow();
 
+        headerPrivacyRow = addRow();
+        ghostModeRow = addRow();
+        privacyEndRow = addRow();
+
         headerAppearanceRow = addRow();
         appearanceRow = addRow();
         appearanceEndRow = addRow();
@@ -121,10 +127,6 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
         translatorRow = addRow();
         ayuMomentsRow = addRow();
         toolsEndRow = addRow();
-
-        headerSyncRow = addRow();
-        cloudSyncRow = addRow();
-        cloudSyncEndRow = addRow();
 
         headerAdvancedRow = addRow();
         experimentRow = addRow();
@@ -413,8 +415,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
             presentFragment(new PluginsActivity());
         } else if (position == experimentRow) {
             presentFragment(new NekoExperimentalSettingsActivity());
-        } else if (position == cloudSyncRow) {
-            CloudSettingsHelper.getInstance().showDialog(NekoSettingsActivity.this);
+        } else if (position == ghostModeRow) {
+            presentFragment(new GhostModeActivity());
         } else if (position == translatorRow) {
             presentFragment(new NekoTranslatorSettingsActivity());
         } else if (position == aboutRow) {
@@ -445,10 +447,10 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
                     HeaderCell headerCell = (HeaderCell) holder.itemView;
                     if (position == headerAppearanceRow) {
                         headerCell.setText(getString(R.string.Appearance));
+                    } else if (position == headerPrivacyRow) {
+                        headerCell.setText(getString(R.string.PrivacyTitle));
                     } else if (position == headerToolsRow) {
                         headerCell.setText(getString(R.string.SettingsGroupTools));
-                    } else if (position == headerSyncRow) {
-                        headerCell.setText(getString(R.string.SettingsGroupSync));
                     } else if (position == headerAdvancedRow) {
                         headerCell.setText(getString(R.string.SettingsGroupAdvanced));
                     }
@@ -470,8 +472,8 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
                         textCell.setTextAndIcon(getString(R.string.Plugins), R.drawable.msg_plugins, true);
                     } else if (position == experimentRow) {
                         textCell.setTextAndIcon(getString(R.string.Experimental), R.drawable.msg_fave, true);
-                    } else if (position == cloudSyncRow) {
-                        textCell.setTextAndIcon(getString(R.string.CloudConfig), R.drawable.msg_retry, true);
+                    } else if (position == ghostModeRow) {
+                        textCell.setTextAndIcon(getString(R.string.GhostMode), R.drawable.msg_secret, true);
                     } else if (position == aboutRow) {
                         textCell.setTextAndIcon(getString(R.string.About), R.drawable.msg_info, true);
                     }
@@ -483,12 +485,12 @@ public class NekoSettingsActivity extends BaseNekoSettingsActivity {
 
         @Override
         public int getItemViewType(int position) {
-            if (position == commonEndRow || position == appearanceEndRow || position == toolsEndRow ||
-                    position == cloudSyncEndRow || position == categoriesEndRow) {
+            if (position == commonEndRow || position == privacyEndRow || position == appearanceEndRow || position == toolsEndRow ||
+                    position == categoriesEndRow) {
                 return TYPE_SHADOW;
-            } else if (position == headerAppearanceRow || position == headerToolsRow || position == headerSyncRow || position == headerAdvancedRow) {
+            } else if (position == headerPrivacyRow || position == headerAppearanceRow || position == headerToolsRow || position == headerAdvancedRow) {
                 return TYPE_HEADER;
-            } else if (position == chatRow || position == generalRow || position == appearanceRow || position == ayuMomentsRow || position == pluginsRow || position == experimentRow || position == cloudSyncRow || position == translatorRow || position == aboutRow) {
+            } else if (position == chatRow || position == generalRow || position == appearanceRow || position == ayuMomentsRow || position == pluginsRow || position == experimentRow || position == ghostModeRow || position == translatorRow || position == aboutRow) {
                 return TYPE_TEXT;
             }
             return TYPE_SHADOW;

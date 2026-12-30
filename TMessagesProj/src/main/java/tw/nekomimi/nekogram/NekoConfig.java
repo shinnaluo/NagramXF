@@ -74,6 +74,11 @@ public class NekoConfig {
     // Configs
     public static ConfigItem unreadBadgeOnBackButton = addConfig("unreadBadgeOnBackButton", configTypeBool, false);
     public static ConfigItem repeatConfirm = addConfig("repeatConfirm", configTypeBool, true);
+    // hide the "Choose your language" suggestion popup that Telegram shows after a language change
+    public static ConfigItem hideLanguageSuggestion = addConfig("HideLanguageSuggestion", configTypeBool, false);
+    // optional text glued in front of / behind every text message, empty means off
+    public static ConfigItem messageTextPrefix = addConfig("MessageTextPrefix", configTypeString, "");
+    public static ConfigItem messageTextSuffix = addConfig("MessageTextSuffix", configTypeString, "");
     public static ConfigItem showSeconds = addConfig("showSeconds", configTypeBool, false);
 
     // From NekoConfig

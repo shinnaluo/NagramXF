@@ -131,6 +131,8 @@ public class NekoGeneralSettingsActivity extends BaseNekoXSettingsActivity {
     // Privacy
     private final AbstractConfigCell headerPrivacy = cellGroup.appendCell(new ConfigCellHeader(getString(R.string.PrivacyTitle)));
     private final AbstractConfigCell hidePhoneRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.hidePhone));
+    // Neko: the "Choose your language" popup keeps coming back on account switches
+    private final AbstractConfigCell hideLanguageSuggestionRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.hideLanguageSuggestion, getString(R.string.HideLanguageSuggestionNotice)));
     private final AbstractConfigCell replaceBlockedMyInfoRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getReplaceBlockedMyInfo(), getString(R.string.ReplaceBlockedMyInfoDescription)));
     private final AbstractConfigCell disableSystemAccountRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.disableSystemAccount));
     private final AbstractConfigCell dividerPrivacy = cellGroup.appendCell(new ConfigCellDivider());

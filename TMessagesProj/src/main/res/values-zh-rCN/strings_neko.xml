@@ -279,6 +279,11 @@
     <string name="ProviderTelegramAPI">Telegram API</string>
     <string name="FolderMarkAllAsRead">标记已读</string>
     <string name="SettingsGroupTools">工具</string>
-    <string name="SettingsGroupSync">同步与存储</string>
     <string name="SettingsGroupAdvanced">高级</string>
+    <string name="HideLanguageSuggestion">隐藏语言建议</string>
+    <string name="HideLanguageSuggestionNotice">切换语言或账号后不再弹出「选择您的语言」弹窗。</string>
+    <string name="MessageTextPrefix">文本前缀</string>
+    <string name="MessageTextSuffix">文本后缀</string>
+    <string name="MessageTextPrefixHint">例如 [自动] </string>
+    <string name="MessageTextSuffixHint">例如 （Neko 发出）</string>
 </resources>

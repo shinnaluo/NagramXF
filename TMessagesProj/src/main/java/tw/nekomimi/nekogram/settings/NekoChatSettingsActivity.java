@@ -157,6 +157,9 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     private final AbstractConfigCell groupedMessageMenuRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getGroupedMessageMenu(), getString(R.string.GroupedMessageMenuNotice)));
     private final AbstractConfigCell showMessageIDRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowMessageID()));
     private final AbstractConfigCell regexFiltersMatchSenderRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.regexFiltersMatchSender, getString(R.string.RegexFiltersMatchSenderNotice)));
+    // Neko: optional text glued in front of / behind every outgoing text message
+    private final AbstractConfigCell messageTextPrefixRow = cellGroup.appendCell(new ConfigCellTextInput(null, NekoConfig.messageTextPrefix, getString(R.string.MessageTextPrefixHint), null));
+    private final AbstractConfigCell messageTextSuffixRow = cellGroup.appendCell(new ConfigCellTextInput(null, NekoConfig.messageTextSuffix, getString(R.string.MessageTextSuffixHint), null));
     private final AbstractConfigCell dateOfForwardMsgRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getDateOfForwardedMsg()));
     private final AbstractConfigCell showForwardCountRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowForwardCount()));
     private final AbstractConfigCell dividerMessages = cellGroup.appendCell(new ConfigCellDivider());

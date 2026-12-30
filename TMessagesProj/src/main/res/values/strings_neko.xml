@@ -280,6 +280,11 @@
     <string name="DonateInfo">Like this client? **Support development**</string>
     <string name="FolderMarkAllAsRead">Mark as Read</string>
     <string name="SettingsGroupTools">Tools</string>
-    <string name="SettingsGroupSync">Sync &amp; storage</string>
     <string name="SettingsGroupAdvanced">Advanced</string>
+    <string name="HideLanguageSuggestion">Hide language suggestion</string>
+    <string name="HideLanguageSuggestionNotice">No &quot;Choose your language&quot; popup after switching languages or accounts.</string>
+    <string name="MessageTextPrefix">Text prefix</string>
+    <string name="MessageTextSuffix">Text suffix</string>
+    <string name="MessageTextPrefixHint">e.g. [auto] </string>
+    <string name="MessageTextSuffixHint">e.g. &#160;(sent by Neko)</string>
 </resources>

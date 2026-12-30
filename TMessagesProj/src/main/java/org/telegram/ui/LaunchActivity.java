@@ -9230,6 +9230,10 @@ public class LaunchActivity extends BasePermissionsActivity implements INavigati
         if (!canShowLanguageAlert(account)) {
             return;
         }
+        // Neko: the suggestion is pure noise once the app language is set, and it comes back on every account switch
+        if (NekoConfig.hideLanguageSuggestion.Bool()) {
+            return;
+        }
         try {
             final String systemLang = LocaleController.normalizeLanguageSuggestion(MessagesController.getInstance(account).suggestedLangCode);
             if (languageAlertRequest != null) {

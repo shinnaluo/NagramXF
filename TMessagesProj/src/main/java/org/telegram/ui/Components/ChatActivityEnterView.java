@@ -12817,6 +12817,28 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
     }
 
     private boolean premiumEmojiBulletin = true;
+    /**
+     * Neko: glue the configured prefix/suffix around an outgoing text message. A SpannableStringBuilder is used so
+     * existing formatting spans (bold, links, emoji) keep their offsets when the prefix is inserted in front.
+     */
+    private CharSequence applyMessageTextAffixes(CharSequence message) {
+        if (editingMessageObject != null || TextUtils.isEmpty(message)) {
+            return message;
+        }
+        final String prefix = NekoConfig.messageTextPrefix.String();
+        final String suffix = NekoConfig.messageTextSuffix.String();
+        if (TextUtils.isEmpty(prefix) && TextUtils.isEmpty(suffix)) {
+            return message;
+        }
+        final SpannableStringBuilder builder = new SpannableStringBuilder(message);
+        if (!TextUtils.isEmpty(prefix)) {
+            builder.insert(0, prefix);
+        }
+        if (!TextUtils.isEmpty(suffix)) {
+            builder.append(suffix);
+        }
+        return builder;
+    }
     protected boolean sendMessageInternal(boolean notify, int scheduleDate, int scheduleRepeatPeriod, long payStars, boolean allowConfirm) {
         return sendMessageInternal(notify, scheduleDate, scheduleRepeatPeriod, payStars, allowConfirm, new SendMessageInternalParams());
     }
@@ -12933,7 +12955,9 @@ if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 sendRichDraft(notify, scheduleDate, scheduleRepeatPeriod, payStars);
                 return;
             }
-            CharSequence message = messageEditText == null ? "" : messageEditText.getTextToUse();
+            final CharSequence rawMessage = messageEditText == null ? "" : messageEditText.getTextToUse();
+            // Neko: optional text prefix/suffix, not applied while editing an existing message
+            final CharSequence message = applyMessageTextAffixes(rawMessage);
             if (parentFragment != null) {
                 TLRPC.Chat chat = parentFragment.getCurrentChat();
                 if (chat != null && chat.slowmode_enabled && !ChatObject.hasAdminRights(chat)) {
