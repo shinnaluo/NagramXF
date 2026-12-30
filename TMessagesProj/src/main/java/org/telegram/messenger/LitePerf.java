@@ -1,7 +1,6 @@
 package org.telegram.messenger;
 
 import android.content.Context;
-import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.Looper;
@@ -15,24 +14,28 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * Lite build diagnostics: records main thread stalls and heap usage into
- * <external files>/lite_perf.log so a slow down after browsing a chat can be read back
- * without a debugger.
+ * Lite build diagnostics: records main thread stalls, the stack the main thread was sitting in
+ * while it stalled, and heap usage into <external files>/lite_perf.log, so a slow down can be
+ * read back without a debugger.
  *
- * Off by default: the 1s ticker plus the per-15s disk append keep the main thread awake
- * and write flash even when nobody reads the file. Enable it by putting a
- * "lite_perf.on" file into the app files dir or by setting the "liteperf_enabled"
- * preference; while enabled every write happens on a dedicated background thread
- * so the main thread never touches disk.
+ * Runs only for the first five minutes after each cold start (TICKER runs on the main thread,
+ * every write goes to a dedicated io thread), then switches itself off: an app that has been open
+ * longer than that is not the case this measures, and idling then costs nothing.
  */
 public class LitePerf {
 
     private static final long TICK = 1000;
     private static final long STALL_MS = 120;
+    /** how long the main thread is watched after a cold start; startup work is what this chases */
+    private static final int WINDOW_TICKS = 300;
+    private static final int STACK_FRAMES = 14;
+    private static final int MAX_STACK_DUMPS = 300;
 
     private static LitePerf instance;
     private static volatile boolean enabled;
     private static Handler ioHandler;
+    private static int stackDumps;
+    private static String lastStack;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final long startedAt = SystemClock.uptimeMillis();
@@ -59,19 +62,19 @@ public class LitePerf {
         write("session start");
     }
 
-    /** Diagnostics stay off unless explicitly switched on, so idling the app costs nothing. */
+    /**
+     * The startup jank is being chased right now, so the window is on without anyone having to drop
+     * a flag file into the app first. Set the "liteperf_off" preference to silence it; the ticker
+     * stops on its own after WINDOW_TICKS anyway.
+     */
     private static boolean isEnabled() {
         try {
             final Context context = ApplicationLoader.applicationContext;
             if (context == null) {
                 return false;
             }
-            final File flag = new File(context.getFilesDir(), "lite_perf.on");
-            if (flag.exists()) {
-                return true;
-            }
-            final SharedPreferences preferences = context.getSharedPreferences("liteperf", Context.MODE_PRIVATE);
-            return preferences.getBoolean("liteperf_enabled", false);
+            return !context.getSharedPreferences("liteperf", Context.MODE_PRIVATE)
+                    .getBoolean("liteperf_off", false);
         } catch (Throwable ignore) {
             return false;
         }
@@ -109,13 +112,70 @@ public class LitePerf {
             lastTick = now;
             ticks++;
             if (drift > STALL_MS) {
-                write("ui_stall +" + drift + "ms heap=" + usedMb() + "MB");
+                write("ui_stall +" + drift + "ms heap=" + usedMb() + "/" + maxMb() + "MB");
+                writeStallStack();
             } else if (ticks % 15 == 0) {
                 write("alive " + ((now - startedAt) / 1000) + "s heap=" + usedMb() + "/" + maxMb() + "MB");
+            }
+            if (ticks >= WINDOW_TICKS) {
+                write("session stop " + ((now - startedAt) / 1000) + "s stalls=" + stackDumps);
+                return;
             }
             handler.postDelayed(this, TICK);
         }
     };
+
+    /**
+     * Where the main thread was standing while the frame was late. A stall caused by another thread
+     * (database queue, network, io) shows up here as the wait site, so the owning class is visible.
+     */
+    private static void writeStallStack() {
+        if (stackDumps >= MAX_STACK_DUMPS) {
+            return;
+        }
+        stackDumps++;
+        final String stack = mainStack();
+        if (stack == null || stack.isEmpty() || stack.equals(lastStack)) {
+            return;
+        }
+        lastStack = stack;
+        write("  stack " + stack);
+    }
+
+    private static String mainStack() {
+        try {
+            final Thread main = Looper.getMainLooper().getThread();
+            final StackTraceElement[] trace = main.getStackTrace();
+            final StringBuilder sb = new StringBuilder();
+            int added = 0;
+            for (int a = 0; a < trace.length; a++) {
+                final StackTraceElement e = trace[a];
+                final String cls = e.getClassName();
+                // skip the looper / reflection plumbing, start where real work begins
+                if (added == 0 && (cls.startsWith("android.os.")
+                        || cls.startsWith("java.lang.reflect.")
+                        || cls.startsWith("com.android.internal."))) {
+                    continue;
+                }
+                if (added >= STACK_FRAMES) {
+                    break;
+                }
+                if (added > 0) {
+                    sb.append(" <- ");
+                }
+                final int dot = cls.lastIndexOf('.');
+                sb.append(dot >= 0 ? cls.substring(dot + 1) : cls)
+                        .append('.')
+                        .append(e.getMethodName())
+                        .append(':')
+                        .append(e.getLineNumber());
+                added++;
+            }
+            return sb.toString();
+        } catch (Throwable ignore) {
+            return null;
+        }
+    }
 
     private static void write(final String line) {
         if (!enabled) {

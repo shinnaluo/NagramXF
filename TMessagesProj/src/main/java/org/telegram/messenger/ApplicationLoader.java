@@ -335,6 +335,7 @@ public class ApplicationLoader extends Application {
             org.telegram.utils.twidget.WidgetSandboxSession.prewarmEngine(applicationContext);
             org.telegram.ui.Dictation.DictationLid.ensureOnStartup(applicationContext);
         }), 3000);
+        LitePerf.mark("postInit done");
     }
 
     public ApplicationLoader() {
