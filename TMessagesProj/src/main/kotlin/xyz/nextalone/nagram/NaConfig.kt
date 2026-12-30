@@ -260,12 +260,6 @@ object NaConfig {
             ConfigItem.configTypeString,
             ""
         )
-    val disableProxyWhenVpnEnabled =
-        addConfig(
-            "DisableProxyWhenVpnEnabled",
-            ConfigItem.configTypeBool,
-            false
-        )
     val notificationIcon =
         addConfig(
             "NotificationIcon",
@@ -325,12 +319,6 @@ object NaConfig {
             "HideBotButtonInInputField",
             ConfigItem.configTypeBool,
             false
-        )
-    val chatDecoration =
-        addConfig(
-            "ChatDecoration",
-            ConfigItem.configTypeInt,
-            0
         )
 
     /**
@@ -650,18 +638,6 @@ object NaConfig {
             "PushServiceTypeInAppDialog",
             ConfigItem.configTypeBool,
             true
-        )
-    val pushServiceTypeUnifiedGateway =
-        addConfig(
-            "PushServiceTypeUnifiedGateway",
-            ConfigItem.configTypeString,
-            ""
-        )
-    val pushServiceTypeUnifiedFcmVapidKey =
-        addConfig(
-            "PushServiceTypeUnifiedFcmVapidKey",
-            ConfigItem.configTypeString,
-            ""
         )
     val pushServiceTypeUnifiedSimple =
         addConfig(
@@ -1638,12 +1614,6 @@ object NaConfig {
             ConfigItem.configTypeString,
             "CHATS,CONTACTS,CALLS_SETTINGS,PROFILE"
         )
-    val mainTabsShowTitles =
-        addConfig(
-            "MainTabsShowTitles",
-            ConfigItem.configTypeBool,
-            true
-        )
     val mainTabsDisplayMode =
         addConfig(
             "MainTabsDisplayMode",
@@ -1937,18 +1907,6 @@ object NaConfig {
             "StrokeOnViews",
             ConfigItem.configTypeBool,
             true
-        )
-    val hideBottomNavigationBar =
-        addConfig(
-            "HideBottomNavigationBar",
-            ConfigItem.configTypeBool,
-            false
-        )
-    val hideDialogsSearchField =
-        addConfig(
-            "HideDialogsSearchField",
-            ConfigItem.configTypeBool,
-            false
         )
     val deepLTranslateKey =
         addConfig(
