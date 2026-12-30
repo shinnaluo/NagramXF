@@ -23,10 +23,19 @@ import tw.nekomimi.nekogram.NekoConfig;
  * messages.getOutboxReadDate, so a peer who hides read receipts simply answers with an error and
  * nothing is drawn. Only the newest outgoing message of a chat is fetched, which keeps the number
  * of requests at one per chat visit.
+ *
+ * The finished suffix string is cached per message, because timestampString runs on every
+ * measure and layout pass of a bubble and formatting a date with two Calendar instances there
+ * would cost a lot while scrolling.
  */
 public class ReadTimeHelper {
 
+    private static final int MAX_ENTRIES = 800;
+    private static final long REQUEST_TTL_UNKNOWN = 10_000L;
+    private static final long REQUEST_TTL_KNOWN = 60_000L;
+
     private static final HashMap<Long, Integer> dates = new HashMap<>();
+    private static final HashMap<Long, String> suffixes = new HashMap<>();
     private static final HashMap<Long, Long> requested = new HashMap<>();
 
     private static long key(long dialogId, int msgId) {
@@ -49,12 +58,15 @@ public class ReadTimeHelper {
         }
         final long id = key(dialogId, msgId);
         synchronized (dates) {
-            if (dates.containsKey(id)) {
-                return;
+            final Long last = requested.get(id);
+            if (last != null) {
+                final long minInterval = dates.containsKey(id) ? REQUEST_TTL_KNOWN : REQUEST_TTL_UNKNOWN;
+                if (System.currentTimeMillis() - last < minInterval) {
+                    return;
+                }
             }
-            Long last = requested.get(id);
-            if (last != null && System.currentTimeMillis() - last < 10000) {
-                return;
+            if (requested.size() > MAX_ENTRIES) {
+                requested.clear();
             }
             requested.put(id, System.currentTimeMillis());
         }
@@ -70,13 +82,18 @@ public class ReadTimeHelper {
                 return;
             }
             final int date = ((TLRPC.TL_outboxReadDate) res).date;
-            if (date == 0) {
+            if (date <= 0) {
                 return;
             }
+            boolean changed;
             synchronized (dates) {
-                dates.put(id, date);
+                final Integer old = dates.put(id, date);
+                changed = old == null || old.intValue() != date;
+                if (changed) {
+                    suffixes.remove(id);
+                }
             }
-            if (onUpdated != null) {
+            if (changed && onUpdated != null) {
                 AndroidUtilities.runOnUIThread(onUpdated);
             }
         });
@@ -89,32 +106,53 @@ public class ReadTimeHelper {
         if (!NekoConfig.showReadTime.Bool() || !message.isOutOwner() || message.scheduled) {
             return base;
         }
-        final long dialogId = message.getDialogId();
-        final int date = getReadDate(dialogId, message.getId());
-        if (date <= 0) {
+        final String suffix = getReadSuffix(message.getDialogId(), message.getId());
+        if (suffix == null) {
             return base;
         }
-        String time = formatReadDate(date);
-        if (time == null || time.length() == 0) {
-            return base;
+        return new SpannableStringBuilder(base).append(suffix);
+    }
+
+    private static String getReadSuffix(long dialogId, int msgId) {
+        if (dialogId <= 0 || msgId == 0) {
+            return null;
         }
-        return new SpannableStringBuilder(base)
-                .append(" \u00b7 ")
-                .append(LocaleController.formatString(R.string.ReadAtFormatted, time));
+        final long id = key(dialogId, msgId);
+        synchronized (dates) {
+            final String cached = suffixes.get(id);
+            if (cached != null) {
+                return cached;
+            }
+            final Integer value = dates.get(id);
+            if (value == null || value <= 0) {
+                return null;
+            }
+            final String time = formatReadDate(value);
+            if (time == null || time.length() == 0) {
+                return null;
+            }
+            final String text = " \u00b7 " + LocaleController.formatString(R.string.ReadAtFormatted, time);
+            if (suffixes.size() > MAX_ENTRIES) {
+                suffixes.clear();
+            }
+            suffixes.put(id, text);
+            return text;
+        }
     }
 
     private static String formatReadDate(int date) {
         try {
             final long time = (long) date * 1000L;
-            Calendar now = Calendar.getInstance();
-            Calendar then = Calendar.getInstance();
+            final Calendar now = Calendar.getInstance();
+            final Calendar then = Calendar.getInstance();
             then.setTimeInMillis(time);
             if (now.get(Calendar.YEAR) == then.get(Calendar.YEAR)
                     && now.get(Calendar.DAY_OF_YEAR) == then.get(Calendar.DAY_OF_YEAR)) {
                 return LocaleController.getInstance().getFormatterDay().format(new Date(time));
             }
-            return LocaleController.getInstance().getFormatterDayMonth().format(new Date(time))
-                    + " " + LocaleController.getInstance().getFormatterDay().format(new Date(time));
+            return LocaleController.formatString(R.string.formatDateAtTime,
+                    LocaleController.getInstance().getFormatterDayMonth().format(new Date(time)),
+                    LocaleController.getInstance().getFormatterDay().format(new Date(time)));
         } catch (Exception e) {
             FileLog.e(e);
             return null;
