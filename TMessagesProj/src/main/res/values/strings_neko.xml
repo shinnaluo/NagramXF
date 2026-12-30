@@ -282,6 +282,4 @@
     <string name="SettingsGroupTools">Tools</string>
     <string name="SettingsGroupSync">Sync &amp; storage</string>
     <string name="SettingsGroupAdvanced">Advanced</string>
-    <string name="SilentSendByDefault">Send silently by default</string>
-    <string name="SilentSendByDefaultNotice">Messages you send will not play a notification sound on the other side, same as the per-chat silent switch but applied to every chat.</string>
 </resources>

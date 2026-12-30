@@ -281,6 +281,4 @@
     <string name="SettingsGroupTools">工具</string>
     <string name="SettingsGroupSync">同步与存储</string>
     <string name="SettingsGroupAdvanced">高级</string>
-    <string name="SilentSendByDefault">默认静音发送</string>
-    <string name="SilentSendByDefaultNotice">发出的消息在对方设备上不响提示音；等同于每个会话的静音开关，但作用于全部聊天。</string>
 </resources>
