@@ -492,6 +492,9 @@ public class ApplicationLoader extends Application {
             public void onActivityPaused(@NonNull Activity activity) {
                 if (pluginResumedActivities > 0 && --pluginResumedActivities == 0) {
                     schedulePluginPauseEvent();
+                    if (NekoConfig.showLocalLastSeen.Bool()) {
+                        NekoConfig.getPreferences().edit().putLong("lastSeenLocalTs", System.currentTimeMillis()).apply();
+                    }
                 }
             }
 

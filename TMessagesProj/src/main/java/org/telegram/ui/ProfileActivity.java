@@ -714,6 +714,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private int numberRow;
     public int birthdayRow;
     private int setUsernameRow;
+    private int localLastSeenRow;
     private int bioRow;
     private int phoneSuggestionSectionRow;
     private int graceSuggestionRow;
@@ -11936,6 +11937,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
         numberRow = -1;
         birthdayRow = -1;
         setUsernameRow = -1;
+        localLastSeenRow = -1;
         idDcRow = -1;
         bioRow = -1;
         channelRow = -1;
@@ -12120,6 +12122,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 setUsernameRow = rowCount++;
                 if (NaConfig.INSTANCE.getIdDcType().Int() != 0 || NekoConfig.approximateCreationDate.Bool()) {
                     idDcRow = rowCount++;
+                }
+                if (NekoConfig.showLocalLastSeen.Bool()) {
+                    localLastSeenRow = rowCount++;
                 }
                 bioRow = rowCount++;
 
@@ -15134,6 +15139,10 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         } else if (chatId != 0 && currentChat != null && currentChat.date != 0) {
                             containsCalendar = true;
                         }
+                    } else if (position == localLastSeenRow) {
+                        long localLastSeen = NekoConfig.getPreferences().getLong("lastSeenLocalTs", 0);
+                        String value = localLastSeen == 0 ? getString(R.string.LocalLastSeenUnknown) : new java.text.SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault()).format(new Date(localLastSeen));
+                        detailCell.setTextAndValue(value, getString(R.string.LocalLastSeenValue), false);
                     } else if (position == restrictionReasonRow) {
                         ArrayList<TLRPC.RestrictionReason> reasons = new ArrayList<>();
                         if (userId != 0) {
@@ -17366,6 +17375,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             put(++pointer, numberRow, sparseIntArray);
             put(++pointer, setUsernameRow, sparseIntArray);
             put(++pointer, idDcRow, sparseIntArray);
+            put(++pointer, localLastSeenRow, sparseIntArray);
             put(++pointer, bioRow, sparseIntArray);
             put(++pointer, phoneSuggestionRow, sparseIntArray);
             put(++pointer, phoneSuggestionSectionRow, sparseIntArray);

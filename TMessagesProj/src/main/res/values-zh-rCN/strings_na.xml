@@ -122,4 +122,9 @@
     <string name="ApproximateCreationDate">账号年龄</string>
     <string name="ApproximateCreationDateNotice">依据用户 ID 估算注册年月，只是粗略区间估算，不代表真实注册时间</string>
     <string name="ApproximateAgeFormat">约 %d 年</string>
+
+    <string name="ShowLocalLastSeen">本地记录我的最后活跃</string>
+    <string name="ShowLocalLastSeenNotice">幽灵模式对服务端隐藏真实最后上线，因此这里只在本机记录你上次离开应用的时间，显示在自己的资料页</string>
+    <string name="LocalLastSeenValue">最后活跃（本地）</string>
+    <string name="LocalLastSeenUnknown">尚未记录</string>
 </resources>

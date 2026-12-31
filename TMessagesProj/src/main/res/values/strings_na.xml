@@ -127,4 +127,9 @@
     <string name="ApproximateCreationDate">Account age</string>
     <string name="ApproximateCreationDateNotice">Estimated from the numeric user id, so it is a rough month level guess only</string>
     <string name="ApproximateAgeFormat">about %d yr</string>
+
+    <string name="ShowLocalLastSeen">Record my last activity locally</string>
+    <string name="ShowLocalLastSeenNotice">Ghost mode hides your real last seen from the server, so this only remembers the last time you left the app on this device; shown on your own profile</string>
+    <string name="LocalLastSeenValue">Last activity (local)</string>
+    <string name="LocalLastSeenUnknown">Not recorded yet</string>
 </resources>
