@@ -300,8 +300,10 @@ public class FileLoadOperation {
         boolean isLocallyCreatedFile(String path);
     }
 
+    private static volatile long nekoFloodWaitUntil = 0;
+
     private void updateParams() {
-        if ((preloadPrefixSize > 0 || MessagesController.getInstance(currentAccount).config.getfileExperimentalParams.get() || NekoConfig.enhancedFileLoader.Bool()) && !forceSmallChunk) {
+        if ((preloadPrefixSize > 0 || MessagesController.getInstance(currentAccount).config.getfileExperimentalParams.get() || (NekoConfig.enhancedFileLoader.Bool() && System.currentTimeMillis() >= nekoFloodWaitUntil)) && !forceSmallChunk) {
             downloadChunkSizeBig = 1024 * 512;
             maxDownloadRequests = 8;
             maxDownloadRequestsBig = 8;
@@ -2106,6 +2108,10 @@ public class FileLoadOperation {
                 }
             }
         } else {
+            if (error.text != null && error.text.contains("FLOOD_WAIT")) {
+                // 服务端限速时暂停多连接/大分片提速一段时间，避免继续并发加剧 FLOOD_WAIT
+                nekoFloodWaitUntil = System.currentTimeMillis() + 60_000L;
+            }
             if (error.text.contains("LIMIT_INVALID") && !requestInfo.forceSmallChunk) {
                 if (requestInfo.whenCancelled != null) {
                     requestInfo.whenCancelled.run();
