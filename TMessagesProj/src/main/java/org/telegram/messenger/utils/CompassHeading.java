@@ -103,11 +103,13 @@ public class CompassHeading implements SensorEventListener {
                     magneticSensor = sensorManager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
                 }
             }
+            // Only rotates the direction marker on the map, so a 60ms frame is plenty; GAME was 20ms
+            // and burned three times the sensor events and wakeups while the picker was open.
             if (rotationVectorSensor != null) {
-                sensorManager.registerListener(this, rotationVectorSensor, SensorManager.SENSOR_DELAY_GAME);
+                sensorManager.registerListener(this, rotationVectorSensor, SensorManager.SENSOR_DELAY_UI);
             } else if (accelerometerSensor != null && magneticSensor != null) {
-                sensorManager.registerListener(this, accelerometerSensor, SensorManager.SENSOR_DELAY_GAME);
-                sensorManager.registerListener(this, magneticSensor, SensorManager.SENSOR_DELAY_GAME);
+                sensorManager.registerListener(this, accelerometerSensor, SensorManager.SENSOR_DELAY_UI);
+                sensorManager.registerListener(this, magneticSensor, SensorManager.SENSOR_DELAY_UI);
             } else {
                 return;
             }
