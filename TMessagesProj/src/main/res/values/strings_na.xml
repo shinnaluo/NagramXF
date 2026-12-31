@@ -114,4 +114,13 @@
     <string name="HidePinnedBar">Hide pinned bar</string>
     <string name="HidePinnedBarNotice">Drops the pinned message bar at the top of chats; pinned messages stay reachable from the chat menu</string>
     <string name="ReadAtFormatted">read %1$s</string>
-</resources>
+    <string name="DisableChannelSwipeBack">Disable channel swipe back</string>
+    <string name="DisableChannelSwipeBackNotice">Swiping horizontally inside a channel no longer returns to the chat list</string>
+    <string name="DisableProfileSwipeBack">Disable profile swipe back</string>
+    <string name="DisableProfileSwipeBackNotice">Swiping horizontally on a profile page no longer closes it</string>
+    <string name="AlbumFileSizes">File size in gallery</string>
+    <string name="AlbumFileSizesNotice">Appends the media file size next to the date in the viewer</string>
+    <string name="AllowScreenshots">Allow screenshots</string>
+    <string name="AllowScreenshotsNotice">Stops marking secret voice messages and the floating window as non-capturable</string>
+    <string name="HideHintBanners">Hide hint bubbles</string>
+    <string name="HideHintBannersNotice">Suppresses the in-app hint bubbles, for example the swipe to reply tip</string></resources>

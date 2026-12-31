@@ -10940,6 +10940,9 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
 
     @Override
     public boolean isSwipeBackEnabled(MotionEvent event) {
+        if (NekoConfig.disableProfileSwipeBack.Bool()) {
+            return false;
+        }
         if (giftsView != null && event != null) {
             // a horizontal swipe round the avatar turns the gifts
             getGiftsViewOffset(giftsOffset);

@@ -1,5 +1,6 @@
 package org.telegram.utils.pip;
 
+import tw.nekomimi.nekogram.NekoConfig;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.animation.Animator;
@@ -519,7 +520,7 @@ final class FloatingHost {
         } else {
             windowLayoutParams.type = WindowManager.LayoutParams.TYPE_APPLICATION;
         }
-        isSecure = content.isSecure();
+        isSecure = content.isSecure() && !NekoConfig.allowScreenshots.Bool();
         windowLayoutParams.flags = WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS;
         if (isSecure) {
             windowLayoutParams.flags |= WindowManager.LayoutParams.FLAG_SECURE;
@@ -570,7 +571,7 @@ final class FloatingHost {
         if (!isWindowAdded || content.isSecure() == isSecure) {
             return;
         }
-        isSecure = !isSecure;
+        isSecure = !isSecure && !NekoConfig.allowScreenshots.Bool();
         if (isSecure) {
             windowLayoutParams.flags |= WindowManager.LayoutParams.FLAG_SECURE;
         } else {

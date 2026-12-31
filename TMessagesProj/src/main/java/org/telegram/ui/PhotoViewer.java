@@ -15118,6 +15118,23 @@ public class PhotoViewer implements NotificationCenter.NotificationCenterDelegat
                     }
                 }
             }
+            if (NekoConfig.albumFileSizes.Bool() && newMessageObject.messageOwner != null && newMessageObject.messageOwner.media != null) {
+                long mediaSize = 0;
+                TLRPC.MessageMedia media = newMessageObject.messageOwner.media;
+                if (media.document != null) {
+                    mediaSize = media.document.size;
+                } else if (media.photo != null) {
+                    for (int ps = 0; ps < media.photo.sizes.size(); ps++) {
+                        TLRPC.PhotoSize pSize = media.photo.sizes.get(ps);
+                        if (pSize != null && pSize.size > mediaSize) {
+                            mediaSize = pSize.size;
+                        }
+                    }
+                }
+                if (mediaSize > 0) {
+                    subtitle = subtitle == null ? AndroidUtilities.formatFileSize(mediaSize) : subtitle + ", " + AndroidUtilities.formatFileSize(mediaSize);
+                }
+            }
             actionBarContainer.setSubtitle(subtitle, animated);
 
             boolean isInvoice = newMessageObject.isInvoice();

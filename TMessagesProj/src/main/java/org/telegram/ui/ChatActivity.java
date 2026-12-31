@@ -41892,6 +41892,9 @@ public class ChatActivity extends BaseFragment implements
 
     @Override
     public boolean isSwipeBackEnabled(MotionEvent event) {
+        if (NekoConfig.disableChannelSwipeBack.Bool() && currentChat != null && ChatObject.isChannel(currentChat)) {
+            return false;
+        }
         if (chatMode == MODE_QUICK_REPLIES && (messages.isEmpty() || threadMessageId == 0)) {
             return false;
         }

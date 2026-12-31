@@ -502,6 +502,10 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     private final AbstractConfigCell disableMarkdownRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getDisableMarkdown()));
     private final AbstractConfigCell disableProximityEventsRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.disableProximityEvents));
     private final AbstractConfigCell rememberAllBackMessagesRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.rememberAllBackMessages));
+    private final AbstractConfigCell disableProfileSwipeBackRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.disableProfileSwipeBack, getString(R.string.DisableProfileSwipeBackNotice)));
+    private final AbstractConfigCell albumFileSizesRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.albumFileSizes, getString(R.string.AlbumFileSizesNotice)));
+    private final AbstractConfigCell hideHintBannersRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.hideHintBanners, getString(R.string.HideHintBannersNotice)));
+    private final AbstractConfigCell allowScreenshotsRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.allowScreenshots, getString(R.string.AllowScreenshotsNotice)));
     private final AbstractConfigCell showRecentChatsSidebarRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowRecentChatsSidebar()));
     private final AbstractConfigCell typeMessageHintUseGroupNameRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getTypeMessageHintUseGroupName()));
     private final AbstractConfigCell showSendAsUnderMessageHintRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowSendAsUnderMessageHint()));
@@ -515,6 +519,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     private final AbstractConfigCell hideSendAsChannelRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.hideSendAsChannel));
     private final AbstractConfigCell disableChannelMuteButtonRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getDisableChannelMuteButton()));
     private final AbstractConfigCell disableSwipeToNextRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.disableSwipeToNext));
+    private final AbstractConfigCell disableChannelSwipeBackRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.disableChannelSwipeBack, getString(R.string.DisableChannelSwipeBackNotice)));
     private final AbstractConfigCell dividerChannels = cellGroup.appendCell(new ConfigCellDivider());
 
     // Confirmations

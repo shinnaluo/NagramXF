@@ -1,5 +1,6 @@
 package org.telegram.ui.Components;
 
+import tw.nekomimi.nekogram.NekoConfig;
 import static org.telegram.messenger.AndroidUtilities.dp;
 
 import android.animation.Animator;
@@ -173,6 +174,9 @@ public class HintView extends FrameLayout {
     }
 
     public boolean showForMessageCell(ChatMessageCell cell, Object object, int x, int y, boolean animated) {
+        if (NekoConfig.hideHintBanners.Bool()) {
+            return false;
+        }
         if (currentType == TYPE_POLL_VOTE && y == shownY && messageCell == cell || currentType != TYPE_POLL_VOTE && (currentType == TYPE_NOSOUND && getTag() != null || messageCell == cell)) {
             return false;
         }
@@ -334,6 +338,9 @@ public class HintView extends FrameLayout {
     }
 
     public boolean showForView(View view, boolean animated) {
+        if (NekoConfig.hideHintBanners.Bool()) {
+            return false;
+        }
         if (currentView == view || getTag() != null) {
             if (getTag() != null) {
                 updatePosition(view);
