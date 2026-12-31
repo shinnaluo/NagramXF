@@ -1148,10 +1148,10 @@ public class ChatAvatarContainer extends FrameLayout implements FactorAnimator.T
 
     public void setTitle(CharSequence value, boolean scam, boolean fake, boolean spam, boolean verified, boolean premium, TLRPC.EmojiStatus emojiStatus, boolean animated, boolean scrollable) {
         if (value != null) {
+            value = MessageHelper.zalgoFilter(value);
             if (parentFragment != null) {
                 value = tw.nekomimi.nekogram.helpers.LocalPeerAppearance.decoratePlain(parentFragment.getDialogId(), value);
             }
-            value = MessageHelper.zalgoFilter(value);
             value = Emoji.replaceEmoji(value, titleTextView.getPaint().getFontMetricsInt(), false);
         }
 
