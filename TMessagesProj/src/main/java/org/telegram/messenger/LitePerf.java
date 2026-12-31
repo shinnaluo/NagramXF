@@ -63,9 +63,10 @@ public class LitePerf {
     }
 
     /**
-     * The startup jank is being chased right now, so the window is on without anyone having to drop
-     * a flag file into the app first. Set the "liteperf_off" preference to silence it; the ticker
-     * stops on its own after WINDOW_TICKS anyway.
+     * Opt-in only: the sampler runs on the main thread for the first five minutes of every cold
+     * start, which is exactly when a start-up stall is felt, so leaving it on by default costs the
+     * user frames it is supposed to measure. Turn it on with the "liteperf_on" preference (or the
+     * liteperf.on marker file), and "liteperf_off" still wins when both are set.
      */
     private static boolean isEnabled() {
         try {
@@ -73,8 +74,15 @@ public class LitePerf {
             if (context == null) {
                 return false;
             }
-            return !context.getSharedPreferences("liteperf", Context.MODE_PRIVATE)
-                    .getBoolean("liteperf_off", false);
+            final android.content.SharedPreferences prefs = context.getSharedPreferences("liteperf", Context.MODE_PRIVATE);
+            if (prefs.getBoolean("liteperf_off", false)) {
+                return false;
+            }
+            if (prefs.getBoolean("liteperf_on", false)) {
+                return true;
+            }
+            final java.io.File marker = new java.io.File(context.getExternalFilesDir(null), "liteperf.on");
+            return marker.exists();
         } catch (Throwable ignore) {
             return false;
         }
