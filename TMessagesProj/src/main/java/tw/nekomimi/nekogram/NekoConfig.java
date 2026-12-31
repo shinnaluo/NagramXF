@@ -81,6 +81,8 @@ public class NekoConfig {
     public static ConfigItem showSeconds = addConfig("showSeconds", configTypeBool, false);
     // show "read 12:41" next to the timestamp of our newest message in private chats
     public static ConfigItem showReadTime = addConfig("ShowReadTime", configTypeBool, false);
+    // drop the pinned message bar at the top of every chat, pinned messages stay reachable from the menu
+    public static ConfigItem hidePinnedMessages = addConfig("HidePinnedMessages", configTypeBool, false);
 
     // From NekoConfig
     public static ConfigItem useIPv6 = addConfig("IPv6", configTypeBool, false);

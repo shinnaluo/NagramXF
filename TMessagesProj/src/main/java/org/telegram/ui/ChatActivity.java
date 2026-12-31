@@ -13441,7 +13441,8 @@ public class ChatActivity extends BaseFragment implements
     }
 
     private void createPinnedMessageView() {
-        if (currentEncryptedChat != null || pinnedMessageView != null || getContext() == null) {
+        if (currentEncryptedChat != null || pinnedMessageView != null || getContext() == null
+                || NekoConfig.hidePinnedMessages.Bool()) {
             return;
         }
         final int possibleLeftMarginDp = 0; // isSideMenued() ? SIDE_MENU_WIDTH : 0;

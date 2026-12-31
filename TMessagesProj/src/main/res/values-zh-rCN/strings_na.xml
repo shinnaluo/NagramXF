@@ -106,5 +106,7 @@
     <string name="VideoPlayerDecoderPreferHW">硬解优先</string>
     <string name="ShowReadTime">显示已读时间</string>
     <string name="ShowReadTimeNotice">仅在私聊生效；对方隐藏已读时间时不显示</string>
+    <string name="HidePinnedBar">隐藏置顶栏</string>
+    <string name="HidePinnedBarNotice">不再在聊天顶部显示置顶消息条，置顶消息仍可从聊天菜单进入</string>
     <string name="ReadAtFormatted">已读 %1$s</string>
 </resources>

@@ -111,5 +111,7 @@
     <string name="VideoPlayerDecoderPreferHW">Prefer HW</string>
     <string name="ShowReadTime">Show read time</string>
     <string name="ShowReadTimeNotice">Only for private chats; nothing is shown when the peer hides read receipts</string>
+    <string name="HidePinnedBar">Hide pinned bar</string>
+    <string name="HidePinnedBarNotice">Drops the pinned message bar at the top of chats; pinned messages stay reachable from the chat menu</string>
     <string name="ReadAtFormatted">read %1$s</string>
 </resources>
