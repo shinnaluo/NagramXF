@@ -32410,7 +32410,14 @@ public class ChatActivity extends BaseFragment implements
             } else {
                 updatePinnedListButton(animated);
             }
-            if (headerItem != null) headerItem.hideSubItem(nkheaderbtn_show_pinned);
+            if (headerItem != null) {
+                // with the bar switched off the header button is the only way left into the pinned list
+                if (NekoConfig.hidePinnedMessages.Bool()) {
+                    headerItem.showSubItem(nkheaderbtn_show_pinned);
+                } else {
+                    headerItem.hideSubItem(nkheaderbtn_show_pinned);
+                }
+            }
             if (pinnedMessageView == null) {
                 return;
             }
