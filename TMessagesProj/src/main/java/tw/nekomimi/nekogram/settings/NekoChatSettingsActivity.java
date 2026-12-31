@@ -506,6 +506,7 @@ public class NekoChatSettingsActivity extends BaseNekoXSettingsActivity implemen
     private final AbstractConfigCell albumFileSizesRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.albumFileSizes, getString(R.string.AlbumFileSizesNotice)));
     private final AbstractConfigCell hideHintBannersRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.hideHintBanners, getString(R.string.HideHintBannersNotice)));
     private final AbstractConfigCell allowScreenshotsRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.allowScreenshots, getString(R.string.AllowScreenshotsNotice)));
+    private final AbstractConfigCell approximateCreationDateRow = cellGroup.appendCell(new ConfigCellTextCheck(NekoConfig.approximateCreationDate, getString(R.string.ApproximateCreationDateNotice)));
     private final AbstractConfigCell showRecentChatsSidebarRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowRecentChatsSidebar()));
     private final AbstractConfigCell typeMessageHintUseGroupNameRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getTypeMessageHintUseGroupName()));
     private final AbstractConfigCell showSendAsUnderMessageHintRow = cellGroup.appendCell(new ConfigCellTextCheck(NaConfig.INSTANCE.getShowSendAsUnderMessageHint()));

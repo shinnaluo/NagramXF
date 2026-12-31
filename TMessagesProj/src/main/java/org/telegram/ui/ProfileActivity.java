@@ -8,6 +8,7 @@
 
 package org.telegram.ui;
 
+import tw.nekomimi.nekogram.helpers.IdDateEstimator;
 import static org.telegram.messenger.AndroidUtilities.dp;
 import static org.telegram.messenger.AndroidUtilities.dpf2;
 import static org.telegram.messenger.AndroidUtilities.ilerp;
@@ -12117,7 +12118,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     numberRow = rowCount++;
                 }
                 setUsernameRow = rowCount++;
-                if (NaConfig.INSTANCE.getIdDcType().Int() != 0) {
+                if (NaConfig.INSTANCE.getIdDcType().Int() != 0 || NekoConfig.approximateCreationDate.Bool()) {
                     idDcRow = rowCount++;
                 }
                 bioRow = rowCount++;
@@ -12222,7 +12223,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                 if (user != null && username != null) {
                     usernameRow = rowCount++;
                 }
-                if (NaConfig.INSTANCE.getIdDcType().Int() != 0) {
+                if (NaConfig.INSTANCE.getIdDcType().Int() != 0 || NekoConfig.approximateCreationDate.Bool()) {
                     idDcRow = rowCount++;
                 }
                 if (userInfo != null) {
@@ -12415,7 +12416,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     emptyRow = rowCount++;
                 }
             }
-            if (NaConfig.INSTANCE.getIdDcType().Int() != 0) {
+            if (NaConfig.INSTANCE.getIdDcType().Int() != 0 || NekoConfig.approximateCreationDate.Bool()) {
                 idDcRow = rowCount++;
             }
             if (actionsView == null) {
@@ -15120,7 +15121,14 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                         long id = getId(true);
                         int dc = getDc();
                         boolean isUserSelf = userId == UserConfig.getInstance(currentAccount).getClientUserId();
-                        detailCell.setTextAndValue(id + "", dc != 0 ? String.format(Locale.US, "DC%d %s, %s", dc, getDCName(dc), getDCLocation(dc)) : "DC " + getString(R.string.NumberUnknown), isUserSelf);
+                        String rowValue = dc != 0 ? String.format(Locale.US, "DC%d %s, %s", dc, getDCName(dc), getDCLocation(dc)) : "DC " + getString(R.string.NumberUnknown);
+                        if (NekoConfig.approximateCreationDate.Bool() && userId != 0) {
+                            long estimated = IdDateEstimator.estimateMillis(userId);
+                            if (estimated > 0) {
+                                rowValue += " · " + IdDateEstimator.formatMonth(estimated) + " · " + LocaleController.formatString(R.string.ApproximateAgeFormat, IdDateEstimator.ageYears(estimated));
+                            }
+                        }
+                        detailCell.setTextAndValue(id + "", rowValue, isUserSelf);
                         if (userId != 0 && !isBot) {
                             containsCalendar = true;
                         } else if (chatId != 0 && currentChat != null && currentChat.date != 0) {

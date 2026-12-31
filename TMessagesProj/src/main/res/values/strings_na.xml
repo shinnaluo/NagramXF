@@ -123,4 +123,8 @@
     <string name="AllowScreenshots">Allow screenshots</string>
     <string name="AllowScreenshotsNotice">Stops marking secret voice messages and the floating window as non-capturable</string>
     <string name="HideHintBanners">Hide hint bubbles</string>
-    <string name="HideHintBannersNotice">Suppresses the in-app hint bubbles, for example the swipe to reply tip</string></resources>
+    <string name="HideHintBannersNotice">Suppresses the in-app hint bubbles, for example the swipe to reply tip</string>
+    <string name="ApproximateCreationDate">Account age</string>
+    <string name="ApproximateCreationDateNotice">Estimated from the numeric user id, so it is a rough month level guess only</string>
+    <string name="ApproximateAgeFormat">about %d yr</string>
+</resources>

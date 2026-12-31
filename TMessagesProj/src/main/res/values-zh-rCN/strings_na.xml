@@ -118,4 +118,8 @@
     <string name="AllowScreenshots">允许截屏</string>
     <string name="AllowScreenshotsNotice">不再把私密语音与小窗标记为禁止截屏</string>
     <string name="HideHintBanners">隐藏提示气泡</string>
-    <string name="HideHintBannersNotice">不再弹出应用内提示气泡，例如滑动回复提示</string></resources>
+    <string name="HideHintBannersNotice">不再弹出应用内提示气泡，例如滑动回复提示</string>
+    <string name="ApproximateCreationDate">账号年龄</string>
+    <string name="ApproximateCreationDateNotice">依据用户 ID 估算注册年月，只是粗略区间估算，不代表真实注册时间</string>
+    <string name="ApproximateAgeFormat">约 %d 年</string>
+</resources>

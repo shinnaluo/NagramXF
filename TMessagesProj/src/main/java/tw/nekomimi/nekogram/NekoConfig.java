@@ -167,6 +167,7 @@ public class NekoConfig {
     public static ConfigItem albumFileSizes = addConfig("AlbumFileSizes", configTypeBool, false);
     public static ConfigItem allowScreenshots = addConfig("AllowScreenshots", configTypeBool, false);
     public static ConfigItem hideHintBanners = addConfig("HideHintBanners", configTypeBool, false);
+    public static ConfigItem approximateCreationDate = addConfig("ApproximateCreationDate", configTypeBool, false);
     public static ConfigItem disableChoosingSticker = addConfig("disableChoosingSticker", configTypeBool, false);
     public static ConfigItem hideGroupSticker = addConfig("hideGroupSticker", configTypeBool, false);
     public static ConfigItem rememberAllBackMessages = addConfig("rememberAllBackMessages", configTypeBool, false);
