@@ -1565,7 +1565,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
 
             if (customDialog.unread_count != 0) {
                 drawCount = true;
-                countString = String.format("%d", customDialog.unread_count);
+                countString = Integer.toString(customDialog.unread_count);
             } else {
                 drawCount = false;
             }
@@ -2266,11 +2266,11 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         if (unreadCount > mentionCount) {
                             drawCount = true;
                             drawMention = false;
-                            countString = String.format("%d", unreadCount + mentionCount);
+                            countString = Integer.toString(unreadCount + mentionCount);
                         } else {
                             drawCount = false;
                             drawMention = true;
-                            mentionString = String.format("%d", unreadCount + mentionCount);
+                            mentionString = Integer.toString(unreadCount + mentionCount);
                         }
                     } else {
                         drawCount = false;
@@ -2284,7 +2284,7 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                         showChecks = false;
                     } else if (unreadCount != 0) {
                         drawCount = true;
-                        countString = String.format("%d", unreadCount);
+                        countString = Integer.toString(unreadCount);
                     } else if (markUnread) {
                         drawCount = true;
                         countString = "";
@@ -3871,8 +3871,8 @@ public class DialogCell extends BaseCell implements StoriesListPlaceProvider.Ava
                     countAnimator.setInterpolator(CubicBezierInterpolator.DEFAULT);
                 }
                 if (drawCount && drawCount2 && countLayout != null) {
-                    String oldStr = String.format("%d", oldUnreadCount);
-                    String newStr = String.format("%d", unreadCount);
+                    String oldStr = Integer.toString(oldUnreadCount);
+                    String newStr = Integer.toString(unreadCount);
 
                     if (oldStr.length() == newStr.length()) {
                         SpannableStringBuilder oldSpannableStr = new SpannableStringBuilder(oldStr);
