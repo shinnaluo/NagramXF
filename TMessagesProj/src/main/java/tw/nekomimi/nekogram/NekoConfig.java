@@ -169,6 +169,10 @@ public class NekoConfig {
     public static ConfigItem hideHintBanners = addConfig("HideHintBanners", configTypeBool, false);
     public static ConfigItem approximateCreationDate = addConfig("ApproximateCreationDate", configTypeBool, false);
     public static ConfigItem showLocalLastSeen = addConfig("ShowLocalLastSeen", configTypeBool, false);
+    // 每会话本地外观：给某个会话在本机加 emoji 标签（只存本机，不发给服务器）
+    public static ConfigItem localPeerAppearance = addConfig("LocalPeerAppearance", configTypeBool, true);
+    // 玻璃材质：气泡半透明 + 内高光，走 Theme 气泡 Drawable
+    public static ConfigItem liquidGlass = addConfig("LiquidGlass", configTypeBool, false);
     public static ConfigItem disableChoosingSticker = addConfig("disableChoosingSticker", configTypeBool, false);
     public static ConfigItem hideGroupSticker = addConfig("hideGroupSticker", configTypeBool, false);
     public static ConfigItem rememberAllBackMessages = addConfig("rememberAllBackMessages", configTypeBool, false);

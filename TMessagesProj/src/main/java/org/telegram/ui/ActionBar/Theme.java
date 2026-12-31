@@ -8300,8 +8300,28 @@ public class Theme {
             chat_commentTextPaint.setTextSize(dp(14));
             chat_commentTextPaint.setTypeface(AndroidUtilities.bold());
         }
+
+        applyLiquidGlass();
     }
 
+    /**
+     * Liquid Glass：只把气泡填充调成半透明，让聊天背景透上来；形状、颜色、圆角都不动。
+     */
+    public static void applyLiquidGlass() {
+        final boolean glass = tw.nekomimi.nekogram.NekoConfig.liquidGlass.Bool();
+        final int alpha = glass ? 210 : 255;
+        final Drawable[] bubbles = new Drawable[]{
+                chat_msgInDrawable, chat_msgOutDrawable,
+                chat_msgInMediaDrawable, chat_msgOutMediaDrawable,
+                chat_msgInSelectedDrawable, chat_msgOutSelectedDrawable,
+                chat_msgInMediaSelectedDrawable, chat_msgOutMediaSelectedDrawable
+        };
+        for (int i = 0; i < bubbles.length; i++) {
+            if (bubbles[i] instanceof MessageDrawable) {
+                bubbles[i].setAlpha(alpha);
+            }
+        }
+    }
     public static void applyChatTheme(boolean fontsOnly, boolean bg) {
         if (chat_msgTextPaint == null) {
             return;

@@ -386,6 +386,7 @@ import tw.nekomimi.nekogram.filters.ShadowBanListActivity;
 import tw.nekomimi.nekogram.menu.regexfilters.RegexFiltersExclusionPopupWrapper;
 import tw.nekomimi.nekogram.helpers.ChatsHelper;
 import tw.nekomimi.nekogram.helpers.LocalNameHelper;
+import tw.nekomimi.nekogram.helpers.LocalPeerAppearance;
 import tw.nekomimi.nekogram.helpers.MainTabsHelper;
 import tw.nekomimi.nekogram.helpers.MessageHelper;
 import tw.nekomimi.nekogram.helpers.ProfileDateHelper;
@@ -695,6 +696,7 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
     private final static int event_log = 102;
     private final static int message_filter = 103;
     private final static int clear_cache = 104;
+    private final static int local_peer_tag = 4471;
     private final static int add_to_folder = 105;
     private final static int block_channel = 106;
     private final static int shadow_ban = 107;
@@ -3098,6 +3100,8 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
                     finishFragment();
                 } else if (handlePluginProfileMenuOption(id)) {
                     return;
+                } else if (id == local_peer_tag) {
+                    showLocalPeerTagDialog();
                 } else if (id == block_contact) {
                     onBlockContactClicked(false);
                 } else if (id == block_channel) {
@@ -13844,10 +13848,48 @@ public class ProfileActivity extends BaseFragment implements NotificationCenter.
             actionsView.commitActions();
         }
 
+        if (otherItem != null) {
+            otherItem.addSubItem(local_peer_tag, R.drawable.msg_photo_settings, "本地标签（emoji）");
+        }
         updateHeaderItems(animated);
         updateStoriesViewBounds(false);
     }
 
+    /**
+     * 每会话本地外观：给这个会话在本机加一个 emoji 标签（会话列表和聊天页标题都会显示）。
+     * 只写本机配置，不修改会话真实名称，服务器与其他设备都看不到。
+     */
+    private void showLocalPeerTagDialog() {
+        if (getParentActivity() == null) {
+            return;
+        }
+        final long dialogId = getDialogId();
+        final Context context = getParentActivity();
+
+        final LinearLayout layout = new LinearLayout(context);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(AndroidUtilities.dp(24), AndroidUtilities.dp(8), AndroidUtilities.dp(24), 0);
+
+        final EditText tagField = new EditText(context);
+        tagField.setSingleLine(true);
+        tagField.setHint("例如 🔥 或 ⭐️，留空表示清除");
+        tagField.setText(LocalPeerAppearance.getEmoji(dialogId));
+        layout.addView(tagField, LayoutHelper.createLinear(LayoutHelper.MATCH_PARENT, LayoutHelper.WRAP_CONTENT, 0, 0, 0, 0));
+
+        AlertDialog.Builder builder = new AlertDialog.Builder(context, resourcesProvider);
+        builder.setTitle("本地标签（只在本机生效）");
+        builder.setView(layout);
+        builder.setPositiveButton(LocaleController.getString(R.string.Save), (dialog, which) -> {
+            LocalPeerAppearance.setEmoji(dialogId, tagField.getText().toString());
+            getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+        });
+        builder.setNeutralButton("清除", (dialog, which) -> {
+            LocalPeerAppearance.clear(dialogId);
+            getNotificationCenter().postNotificationName(NotificationCenter.dialogsNeedReload);
+        });
+        builder.setNegativeButton(LocaleController.getString(R.string.Cancel), null);
+        showDialog(builder.create());
+    }
     private boolean handlePluginProfileMenuOption(int option) {
         MenuItemRecord pluginItem = pluginProfileMenuItemsByOption.get(option);
         if (pluginItem == null) {

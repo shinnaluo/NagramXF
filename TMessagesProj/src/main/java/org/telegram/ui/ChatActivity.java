@@ -33918,6 +33918,7 @@ public class ChatActivity extends BaseFragment implements
     @Override
     public void onResume() {
         super.onResume();
+        Theme.applyLiquidGlass();
         checkShowBlur(false);
         activityResumeTime = System.currentTimeMillis();
         refreshReadTime();
