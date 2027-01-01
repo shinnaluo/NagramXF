@@ -236,7 +236,9 @@ public class ApplicationLoader extends Application {
             return;
         }
         applicationInited = true;
+        JankProbe.mark("postInit start");
         NativeLoader.initNativeLibs(ApplicationLoader.applicationContext);
+        JankProbe.mark("native libs");
 
         try {
             LocaleController.getInstance(); //TODO improve
@@ -290,16 +292,16 @@ public class ApplicationLoader extends Application {
         }
 
         SharedConfig.loadConfig();
-        NekoConfig.init();
+        JankProbe.mark("pre neko config");
         NaConfig.init();
         LastSeenHelper.preload();
         ExteraConfig.init();
         installPluginCrashHandler();
         registerPluginLifecycleCallbacks();
-        SharedPrefsHelper.init(applicationContext);
+        JankProbe.mark("pre sharedprefs");
         PluginsController.prepareNativeRuntimeEarly();
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
-            UserConfig.getInstance(a).loadConfig();
+            JankProbe.mark("pre userconfig");
             MessagesController.getInstance(a);
             if (a == 0) {
                 SharedConfig.pushStringStatus = "__FIREBASE_GENERATING_SINCE_" + ConnectionsManager.getInstance(a).getCurrentTime() + "__";
@@ -320,7 +322,7 @@ public class ApplicationLoader extends Application {
             FileLog.d("app initied");
         }
 
-        MediaController.getInstance();
+        JankProbe.mark("pre mediacontroller");
         for (int a = 0; a < UserConfig.MAX_ACCOUNT_COUNT; a++) { //TODO improve account
             ContactsController.getInstance(a).checkAppAccount();
             DownloadController.getInstance(a);
@@ -336,6 +338,7 @@ public class ApplicationLoader extends Application {
             org.telegram.ui.Dictation.DictationLid.ensureOnStartup(applicationContext);
         }), 3000);
         LitePerf.mark("postInit done");
+        JankProbe.mark("postInit done");
     }
 
     public ApplicationLoader() {
@@ -358,8 +361,25 @@ public class ApplicationLoader extends Application {
             return;
         }
 
+        // diag build: the frame probe is the whole point of this package, so it starts here; it also
+        // drops the liteperf.on marker so the older ticker based sampler logs alongside it.
+        if (JankProbe.DIAG) {
+            try {
+                final java.io.File diagDir = getExternalFilesDir(null);
+                if (diagDir != null) {
+                    if (!diagDir.exists()) {
+                        //noinspection ResultOfMethodCallIgnored
+                        diagDir.mkdirs();
+                    }
+                    //noinspection ResultOfMethodCallIgnored
+                    new java.io.File(diagDir, "liteperf.on").createNewFile();
+                }
+            } catch (Throwable ignore) {
+            }
+        }
         // lite: record main thread stalls and heap use so slow downs can be read back from disk
         LitePerf.start();
+        JankProbe.start();
 
         // AndroidUtilities must be initialized before FileLog
         final String helloWorld = AndroidUtilities.getHelloWorld();
@@ -482,6 +502,7 @@ public class ApplicationLoader extends Application {
 
             @Override
             public void onActivityResumed(@NonNull Activity activity) {
+                JankProbe.screen(activity.getClass().getSimpleName());
                 cancelPluginPauseEvent();
                 if (++pluginResumedActivities == 1) {
                     PluginsController.getInstance().executeOnAppEvent(PluginsConstants.APP_RESUME);
